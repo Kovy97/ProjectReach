@@ -4,6 +4,7 @@ import {
   type ContentDB,
   type PetCombatAbility,
   type PetSkillEffect,
+  petAverageHit,
   petDotMagnitude,
 } from "@hearthforge/shared";
 import { createGame } from "./state";
@@ -66,42 +67,51 @@ function withCompanion(
   return s;
 }
 
-describe("#276 §5.1 — Pet-DoT: value = Bruch enemy.maxHp pro Sekunde", () => {
-  it("onHitStatus burn 0.03 auf maxHp-200-Gegner → Magnitude 6/s (petDotMagnitude), nicht 0.03 roh", () => {
+// claude:2026-12-05T11:29:40+01:00 — 1.5 Begleiter-Umbau (Variante A): value ist jetzt ein Koeffizient auf deinen durchschnittlichen Treffer H,
+// nicht mehr ein Bruchteil der Gegner-LP; der Begleiter-Anteil steht getrennt im Status (`pet`), der eigene Anteil bleibt 0.
+describe("#276 §5.1 — Pet-DoT: value = Koeffizient × dein durchschnittlicher Treffer pro Sekunde (1.5)", () => {
+  it("onHitStatus burn 0.015 → Begleiter-Anteil petDotMagnitude(H, 0.015), unabhängig von den Gegner-LP (Wert unter PET_ABILITY_CAP 0.02)", () => {
     const local = withPet(
       NEUTRAL_EFFECT,
-      { name: { en: "Test Ability", de: "Test-Fähigkeit" }, kind: "onHitStatus", status: "burn", intervalMs: 1000, value: 0.03 },
+      { name: { en: "Test Ability", de: "Test-Fähigkeit" }, kind: "onHitStatus", status: "burn", intervalMs: 1000, value: 0.015 },
       { maxHp: 200 },
     );
     const s = withCompanion(local, 9);
     startCombat(s, local, "chicken");
     s.combat.enemyHp = 1_000_000; // kein Kill/Respawn im Fenster
     let burn;
+    let h = 0; // H im Tick des Auslösens (Kampf-Stapel können die Werte danach noch heben)
     for (let i = 0; i < 60 && !burn; i++) {
+      h = petAverageHit(computeStats(s, local));
       combatStep(s, local);
       burn = s.combat.enemyEffects.find((e) => e.type === "burn");
     }
     expect(burn).toBeDefined();
-    expect(burn!.magnitude).toBe(petDotMagnitude(200, 0.03));
-    expect(burn!.magnitude).toBe(6); // max(1, round(200 × 0.03)) — die alte Flat-Semantik hätte 0.03
+    expect(h).toBeGreaterThan(0);
+    expect(burn!.magnitude).toBe(0); // kein eigener Anteil
+    expect(burn!.pet?.magnitude).toBe(petDotMagnitude(h, 0.015));
+    expect(burn!.pet?.magnitude).not.toBe(petDotMagnitude(200, 0.015)); // die alte LP-Umrechnung (3/s) gilt nicht mehr
   });
 
-  it("delayedDot poison nutzt dieselbe %-Umrechnung; frost bleibt reiner Slow (Magnitude 0)", () => {
+  it("delayedDot poison nutzt dieselbe Umrechnung auf H; frost bleibt reiner Slow (Magnitude 0, kein Begleiter-Anteil)", () => {
     const local = withPet(
       NEUTRAL_EFFECT,
-      { name: { en: "Test Ability", de: "Test-Fähigkeit" }, kind: "delayedDot", status: "poison", intervalMs: 1000, value: 0.018 },
+      { name: { en: "Test Ability", de: "Test-Fähigkeit" }, kind: "delayedDot", status: "poison", intervalMs: 1000, value: 0.012 },
       { maxHp: 300 },
     );
     const s = withCompanion(local, 5);
     startCombat(s, local, "chicken");
     s.combat.enemyHp = 1_000_000;
     let poison;
+    let hp = 0;
     for (let i = 0; i < 60 && !poison; i++) {
+      hp = petAverageHit(computeStats(s, local));
       combatStep(s, local);
       poison = s.combat.enemyEffects.find((e) => e.type === "poison");
     }
     expect(poison).toBeDefined();
-    expect(poison!.magnitude).toBe(petDotMagnitude(300, 0.018)); // = max(1, round(5.4)) = 5
+    expect(poison!.magnitude).toBe(0);
+    expect(poison!.pet?.magnitude).toBe(petDotMagnitude(hp, 0.012));
 
     const localFrost = withPet(
       NEUTRAL_EFFECT,
@@ -118,6 +128,7 @@ describe("#276 §5.1 — Pet-DoT: value = Bruch enemy.maxHp pro Sekunde", () => 
     }
     expect(frost).toBeDefined();
     expect(frost!.magnitude).toBe(0);
+    expect(frost!.pet).toBeUndefined();
   });
 });
 

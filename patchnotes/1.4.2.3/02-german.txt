@@ -1,0 +1,5 @@
+=== TITEL ===
+Grim Reach 1.4.2.3 - Hotfix
+
+=== TEXT (BBCode) ===
+[p]Jäger,[/p][p]zwei weitere Fixes aus euren Meldungen:[/p][list][*][p][b]Begleiter-Schaden:[/b] Begleiter, die einen Anteil der Gegner-HP als Schaden machen, wachsen nicht mehr grenzenlos mit. Sie rechnen jetzt mit höchstens dem 150-Fachen deines höchsten Treffers als Gegner-HP. Gegen die meisten Gegner ändert sich nichts. Im Paragonturm und gegen die zähesten Raidbosse setzt jetzt dein eigener Schaden die Grenze, deine Ausrüstung zählt also wieder. Dein Fortschritt im Turm und alles, was du dort verdient hast, bleibt dir. Ein größerer Umbau der Begleiter folgt in einem späteren Update.[/p][/*][*][p][b]Äxte:[/b] Äxte sind Waffe und Werkzeug zugleich und verlangten deshalb Angriff. Als Holzfäller-Werkzeug reicht jetzt auch dieselbe Stufe in Holzfällen: Eine Axt, die Angriff 60 verlangt, wirkt also auch mit Holzfällen 60. Um mit ihr zu kämpfen, brauchst du weiterhin Angriff.[/p][/*][/list][p][b]Danke für jede Meldung. Immer her damit.[/b][/p]

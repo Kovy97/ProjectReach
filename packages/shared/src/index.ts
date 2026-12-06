@@ -538,6 +538,10 @@ export const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000;
 //         `setCampRefineRecipe` (Eligibility: Schmelzofen nur `smelt_*`-Basisrezepte
 //         [smithing], Räucherhaus nur 1-Zutat-Kochrezepte [cooking, inputs.length === 1 —
 //         Bankette/Eintöpfe bleiben aktives Kochen]; genau EIN deterministischer Output
+//         (claude:2026-12-05T11:47:31+01:00 — ÜBERHOLT seit 1.5 (E2/E6, design/1.5/plan-1.5.md): Räucherhaus Stufe III
+//         verarbeitet alle vier Koch-Gruppen inkl. Mehr-Zutaten-Rezepten, deren Rate an die
+//         Rezeptdauer gekoppelt ist (≤ 20 % der aktiven Grundrate, engine `refineRecipeRatePerHour`).
+//         Stufe I/II und der Schmelzofen bleiben wie hier beschrieben.)
 //         [1 Loot-Roll, chance ≥ 1, min === max]; `levelRequired` muss erfüllt sein =
 //         „beherrschte Rezepte"). Verarbeitung tickt in `tickCampRefine` (tick.ts advance,
 //         PRO TICK in der Tick-Schleife nach step(), Task #335 — läuft „nebenher" online UND
@@ -809,7 +813,29 @@ export const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000;
 //     Pech-Schutz nur Kills im Stil des Begleiters. Migration < 104 (persistence `deserialize`, nach dem Offline-Nachholen): je FEHLENDEM
 //     Kampf-Begleiter `petPity` = max(alt, min(⌈Schwelle/2⌉, stats.kills)), nur mit gekauftem Talent „Spur aufgenommen“ (auch wenn der
 //     Kodex nach einem Sturz ruht). engine `repayPetTrail`. Kein neues Feld, keine ID-Änderung, nichts geht verloren; idempotent.
-export const SAVE_VERSION = 104;
+// 105: Hardmode und Aschegebunden (Update 1.5, Chef-Entscheid E5, design/1.5/hardmode-konzept.md; claude:2026-12-05T09:16:45+01:00):
+//     `prestige.runMode` ("normal" | "hard", Modus des laufenden Durchgangs), `prestige.ashbound` (jeder Tod erzwingt den Aschesturz),
+//     `prestige.forced?` (erzwungener Aschesturz steht aus: Gegner + Ort; jeder Fortschritt ruht bis `ascend`), je Historien-Eintrag
+//     `runMode`/`ashbound`/`endedByDeath` und `combat.hardAffixes?` (gewürfelte Eigenschaften des laufenden Hardmode-Gegners).
+//     Migration < 105: normal / false / kein erzwungener Sturz. Sanitize (jede Version): unbekannter Modus ⇒ normal, `ashbound`
+//     strikt boolean, `forced` nur mit `ashbound` und gültigem Ort, Historien-Felder nur gültig, Eigenschaften nur bekannte Ids ohne
+//     Doppel und nur in einem laufenden Hardmode-Kampf. Keine ID-Änderung, nichts geht verloren.
+// 106: Begleiter-Umbau (Update 1.5, Chef-Entscheide E1/E1b/E1c/E1e; claude:2026-12-05T10:31:56+01:00): `respecVouchers` (je eine kostenlose
+//     Neuverteilung für Narbenbuch und Jägerkodex, plus ob der Hinweis bestätigt ist; null = nie erhalten) und im laufenden Kampf je
+//     Gegner-Status optional `ownMs`/`pet` (Anteil des Begleiters getrennt vom eigenen Anteil). Migration < 106: beide Gutscheine offen;
+//     hat der Stand in keinem der beiden Bücher einen Rang, gilt der Hinweis als bestätigt (er sähe nichts Einlösbares). Neue Spiele: null.
+//     Sanitize (jede Version): Gutscheine strikt boolean, kaputt ⇒ null; Begleiter-Anteil nur an burn/bleed/poison mit endlichen Zahlen,
+//     Stapel 1..POISON_MAX_STACKS, sonst weg. Verben: engine/talentRespec.ts `redeemRespecVoucher`, `acknowledgeRespecVouchers`. Bleibt
+//     beim Aschesturz. Keine ID-Änderung, nichts geht verloren (eingelöst wird nur freiwillig und erstattet die vollen Kosten).
+// v107: Turm-Startpunkt entschärft (1.5 Spieler-Test, Chef 06.12.2026; claude:2026-12-06T11:27:59+01:00): `towerReworkNotice` (Hinweis beim ersten
+//     Turm-Besuch: alter/neuer Startpunkt und alter Rekord; null = nichts zu melden). Migration < 107 (migrateState, VOR dem Offline-Nachholen):
+//     oldBest = max(paragon.best, paragon.checkpoint, höchstes `tally.paragonBest` der Aschesturz-Historie); checkpoint > 40
+//     (PARAGON_REWORK_CHECKPOINT_LIMIT) ⇒ 30 (PARAGON_REWORK_CHECKPOINT_TARGET); ein laufender Turmkampf auf einer Etage > 40 endet wie
+//     „Verlassen“ (engine `stopCombat`: kein Tod, kein Verlust, kein Reset auf 0); oldBest > 40 ⇒ Hinweis { oldCheckpoint, newCheckpoint,
+//     oldBest }, sonst null. `paragon.best` bleibt (Rekord bis zum nächsten Aschesturz). Neue Spiele: null. Sanitize (jede Version): drei
+//     Ganzzahlen 0..PARAGON_MAX_FLOOR, sonst null. Verben: engine/paragon.ts `towerReworkNoticePending`, `acknowledgeTowerReworkNotice`.
+//     Bleibt beim Aschesturz (bis bestätigt). Keine ID-Änderung; kein Gegenstand geht verloren.
+export const SAVE_VERSION = 107;
 
 /**
  * Vorgaben für den Mengen-Craft auf Ersteller-/Crafting-Karten (1 / 25 / 50). „∞/Alle" ist die
@@ -1077,8 +1103,31 @@ export interface StatusEffect {
    * Verzögerung selbst ist die Konstante SHOCK_DELAY_MS — seit den Elementar-Effekten ist die
    * Magnitude die Proc-Chance je Treffer, `WeaponEffect.chance` wird für shock nicht gelesen),
    * frost = ungenutzt (Slow/Einfrieren sind Konstanten).
+   * claude:2026-12-05T10:31:56+01:00 — 1.5 P7: liegt ein Begleiter-Anteil (`pet`), ist das NUR der eigene Anteil (Waffe, Pfeil,
+   * Verzauberung, Set); 0 = kein eigener Anteil (der Begleiter hat den Status allein gelegt).
    */
   magnitude: number;
+  /**
+   * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (Begleiter-Umbau, E4–E6): Restdauer des EIGENEN Anteils, nur gesetzt solange `pet` liegt.
+   * `remainingMs` ist dann die Gesamtdauer (Anzeige, „liegt der Status?“) = max(ownMs, pet.remainingMs). Fehlt = remainingMs.
+   */
+  ownMs?: number;
+  /**
+   * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (Begleiter-Umbau, E4–E6): Anteil des Begleiters an einem Schadens-Status (burn/bleed/poison,
+   * nur Gegnerseite). Getrennt vom eigenen Anteil: eigene Stapel, eigene Dauer, keine Narbenfaust, kein `gutter`, keine Set-Boni.
+   */
+  pet?: PetStatusShare;
+}
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7: Begleiter-Anteil eines Schadens-Status (`StatusEffect.pet`). `magnitude` = Schaden je Sekunde
+ * (je Stapel beim Gift) = Koeffizient × dein Durchschnittstreffer (`petAverageHit`); `stacks` nur beim Gift > 1 (eigener Deckel
+ * POISON_MAX_STACKS, nie die Seuchen-Stapel des Sets).
+ */
+export interface PetStatusShare {
+  magnitude: number;
+  remainingMs: number;
+  stacks: number;
 }
 
 /**
@@ -1632,6 +1681,23 @@ export function castWardRecharge(maxWard: number): number {
 }
 /** Anti-One-Shot: kein Einzeltreffer > 50 % der max. HP. combat-dev (A2) wendet es an. Spec §1.6. */
 export const ONE_SHOT_CAP = 0.5;
+// claude:2026-12-05T14:21:56+01:00 — Update 1.5 „Wuchtdämpfung“ (Chef 05.12.: Nahkampf/Fernkampf stärken, Magier bleiben, wie sie sind;
+// design/1.5/balance-wuchtdaempfung.md). Getragene Platten- und Lederteile dämpfen schwere Gegnertreffer: Der Teil eines einzelnen
+// Treffers über HEAVY_HIT_THRESHOLD × max. LP sinkt um den Dämpfungsanteil (Summe je Teil, gedeckelt). combat.ts wendet es nach
+// Minderung/Ausweichen/Leder-Boden/Block und vor dem One-Shot-Deckel an; die Rechnung lebt in engine/heavy-hit.ts. Nur mit Nahkampf-
+// oder Fernkampfwaffe (Magier bit-gleich, auch in Platte) und ohne Schild (der Block ist dessen Antwort auf schwere Treffer). Stoff und
+// Schmuck zählen nicht. DoTs werden nicht gedämpft. claude:2026-12-05T14:47:33+01:00 — kalibriert (B1-Methode): Schwelle 10 %, Platte
+// 0,16 und Leder 0,14 je Teil, Deckel 0,8.
+/** Schwelle als Anteil der max. LP: nur der Teil eines Treffers darüber wird gedämpft (Brief-Startwert 0,25 wirkte kaum, s. Bericht). */
+export const HEAVY_HIT_THRESHOLD = 0.1;
+/** Dämpfungsanteil je getragenem Plattenteil (Rüstungsplätze, Klasse = `armorRating`). */
+export const HEAVY_HIT_DAMPING_PER_PLATE = 0.16;
+/** Dämpfungsanteil je getragenem Lederteil (Rüstungsplätze, Klasse = `evasionRating`). */
+export const HEAVY_HIT_DAMPING_PER_LEATHER = 0.14;
+/** Obergrenze des Dämpfungsanteils (Mischrüstung summiert sich bis hierhin). */
+export const HEAVY_HIT_DAMPING_MAX = 0.8;
+/** Die Rüstungsplätze, die für die Wuchtdämpfung zählen (Schild, Schmuck und Umhang nicht). */
+export const HEAVY_HIT_ARMOR_SLOTS = ["helmet", "body", "legs", "gloves", "boots"] as const;
 /**
  * Attribut-Basisanteil des Ward-Pools je INT-Punkt (maxWard = int·dies + Σ wardCapacity). Spec §1.4.
  * Armor-Iteration 2 (§2): 1.0 → 0. Ward kommt jetzt AUSSCHLIESSLICH aus Stoffgear (`wardCapacity`);
@@ -3031,32 +3097,38 @@ export type PetSkillEffectKind =
  * | Kind              | Wirkung beim Trigger                                  | value-Bedeutung                 |
  * |-------------------|------------------------------------------------------|---------------------------------|
  * | stun (✓6)         | Gegner setzt Angriff aus (enemyStunMs)               | Stun-Dauer in ms                |
- * | burstDamage (✓6)  | Sofort-Bonusschaden an den Gegner                    | Bruch der enemy.maxHp           |
- * | onHitStatus (✓6)  | legt SOFORT einen Status auf den Gegner              | Bruch enemy.maxHp PRO SEKUNDE Status-Laufzeit (#276 §5.1; frost: egal) |
- * | delayedDot        | legt einen länger laufenden DoT-Status               | Bruch enemy.maxHp PRO SEKUNDE Status-Laufzeit (#276 §5.1) |
+ * | burstDamage (✓6)  | Sofort-Bonusschaden an den Gegner                    | Koeffizient × H (1.5)           |
+ * | onHitStatus (✓6)  | legt SOFORT einen Status auf den Gegner              | Koeffizient × H je Sekunde (1.5; frost: egal; ungenutzt, Text `pet.ability.onHitStatus` noch Prozent-LP) |
+ * | delayedDot        | legt einen länger laufenden DoT-Status               | Koeffizient × H je Sekunde und Stapel (1.5) |
  * | accuracyDownEnemy | senkt die Gegner-Treffer-Chance für ein Fenster      | Bruch Accuracy-Abzug            |
  * | stealDrop (✓6)    | klaut ein Item aus dem Monster-Loot (Anker)          | Erfolgschance (0..1)            |
  * | heal (✓6)         | heilt den Spieler                                    | Bruch der maxHp                 |
  * | shield (✓6)       | gibt dem Spieler einen Absorb-Schild (petShieldHp)   | Bruch der maxHp                 |
  * | armorRend         | Gegner nimmt für ein Fenster +% Schaden              | Bruch Zusatzschaden             |
- * | guaranteedCrit    | garantierter Krit-Burst (Sofortschaden)              | Bruch der enemy.maxHp           |
+ * | guaranteedCrit    | garantierter Krit (Sofortschaden, Rüstung zählt)     | Koeffizient × Krit-Treffer (1.5)|
  * | wardRestore       | füllt den Ward-Pool des Spielers (No-op ohne Stoff-Pool). Zauberreserve 28.08.2026: ersetzt `manaRestore` | Bruch der maxWard |
- * | lifestealBurst    | Sofortschaden am Gegner + heilt den Spieler          | Bruch der enemy.maxHp           |
+ * | lifestealBurst    | Sofortschaden am Gegner + heilt den Spieler          | Koeffizient × H; Heilung `healValue` × maxHp (1.5) |
  * | enemyAttackDelay  | schiebt den Gegner-Angriffs-Timer zurück             | ms Verzögerung                  |
  * | blockNextEnemyHit | blockt den nächsten Gegner-Treffer komplett          | (ungenutzt; one-shot)           |
- * | armorPierceHit    | Sofortschaden, ignoriert Gegner-Defense              | Bruch der enemy.maxHp           |
- * | multiHit          | mehrere schnelle Sofort-Treffer                      | Bruch der enemy.maxHp je Treffer|
- * | currentHpStrike   | Sofortschaden aus den AKTUELLEN Gegner-LP (1.3.0)    | Bruch der aktuellen enemyHp     |
- * | crippleStrike     | Krit-Treffer, danach greift der Gegner PET_CRIPPLE_SLOW_MS lang PET_CRIPPLE_SLOW_PCT langsamer an | Bruch der enemy.maxHp |
- * | cripplingPoison   | Gift; solange der Gegner vergiftet ist, greift er PET_POISON_SLOW_PCT langsamer an | Bruch enemy.maxHp/s |
- * | emberBrand        | Brand (`durationMs`), Ticks × (1 + PET_EMBER_BRAND_STACK_BONUS × (Glut-Stapel − 1)) | Bruch enemy.maxHp/s |
- * | emberDetonate     | legt Brand (`burnValue`) an, zündet dann alle Glut-Stapel | Bruch enemy.maxHp je Stapel |
- * | executeBleed      | Blutung; Ticks × PET_EXECUTE_BLEED_MULT unter PET_EXECUTE_BLEED_BELOW Gegner-LP | Bruch enemy.maxHp/s |
+ * | armorPierceHit    | Sofortschaden, ignoriert Gegner-Rüstung              | Koeffizient × H (1.5)           |
+ * | multiHit          | mehrere schnelle Sofort-Treffer                      | Koeffizient × H je Treffer (1.5)|
+ * | currentHpStrike   | Sofortschaden, × aktuelle/max. Gegner-LP (1.3.0)     | Koeffizient × H × LP-Anteil (1.5)|
+ * | crippleStrike     | Krit-Treffer, danach greift der Gegner PET_CRIPPLE_SLOW_MS lang PET_CRIPPLE_SLOW_PCT langsamer an | Koeffizient × Krit-Treffer (1.5) |
+ * | cripplingPoison   | Gift; solange der Gegner vergiftet ist, greift er PET_POISON_SLOW_PCT langsamer an | Koeffizient × H je Sekunde (1.5) |
+ * | emberBrand        | Brand (`durationMs`), Ticks × (1 + PET_EMBER_BRAND_STACK_BONUS × (Glut-Stapel − 1)) | Koeffizient × H je Sekunde (1.5) |
+ * | emberDetonate     | legt Brand (`burnValue`) an, zündet dann alle Glut-Stapel | Koeffizient × H je Glut-Stapel (1.5) |
+ * | executeBleed      | Blutung; Ticks × PET_EXECUTE_BLEED_MULT unter PET_EXECUTE_BLEED_BELOW Gegner-LP | Koeffizient × H je Sekunde (1.5) |
  * | frostBite         | Frost; jeder PET_FROSTBITE_FREEZE_EVERY-te Biss friert ein | Frost-Dauer in ms   |
  * | emergencyHeal     | Geladen-Muster: Heilung, sobald LP < PET_EMERGENCY_HEAL_BELOW; Abklingzeit = intervalMs | Bruch der maxHp |
  * | deathSave         | Geladen-Muster: ein tödlicher Gegner-Treffer lässt 1 LP; Abklingzeit = intervalMs | (ungenutzt) |
  *
  * 1.3.0: `wardRestore` schreibt value × player.maxHp gut (gedeckelt bei maxWard), nicht mehr × maxWard.
+ *
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 Begleiter-Umbau „Variante A: aus deinem Schaden“ (Chef E1/E1e, design/1.5/balance-pets.md):
+ * Schadens-Fähigkeiten rechnen NIE mehr von Gegner-LP, sondern `value` = Koeffizient × H (`petAverageHit`, dein Durchschnittstreffer
+ * inkl. Krit-Erwartung, ohne Rüstung). Krit-Fähigkeiten (`PET_CRIT_KINDS`) rechnen vom Krit-Treffer (`petCritHit`). Direkte Treffer
+ * beachten die Gegner-Rüstung wie dein eigener Treffer, nur `armorPierceHit` ignoriert sie; DoT-Anteile laufen getrennt vom eigenen
+ * Anteil (`StatusEffect.pet`). Die Liste der Arten, die so skalieren, ist `PET_HIT_SCALED_KINDS`.
  */
 export type PetAbilityKind =
   | "stun"
@@ -3204,40 +3276,46 @@ export const PET_EMERGENCY_HEAL_BELOW = 0.4;
 
 /**
  * Maximaler erlaubter `value` je Pet-Ability-Art. Die Einheit folgt der `value`-Semantik
- * aus der Tabelle oben (Bruch, ms oder Chance). Bewusst gedeckelt, damit getriggerte Pet-
+ * aus der Tabelle oben (Koeffizient, ms, Bruch oder Chance). Bewusst gedeckelt, damit getriggerte Pet-
  * Aktionen Komfort/Würze bleiben und die Sim `AUFFÄLLIGKEITEN` grün hält (Pet ≠ Power-Spike).
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E2): Schadens-Arten neu gefasst auf Koeffizienten × deinen Treffer (Variante A). Deckel =
+ * etwa 1,3 × der ausgelieferte Koeffizient (das 25-%-Band aus design/1.5/balance-pets.md §4 nach dem Rüstungs-/Krit-Abgleich in P7).
  */
 export const PET_ABILITY_CAP: Record<PetAbilityKind, number> = {
   stun: 2500, // ms
-  burstDamage: 0.15, // Bruch enemy.maxHp
-  // #276 §5.1: DoT-value ist jetzt BRUCH enemy.maxHp PRO SEKUNDE (war 12 flat/s — wirkungslos am
-  // Endgame). combat.ts rechnet die Magnitude via `petDotMagnitude` (unten). Cap 0.04 ≈ Region der
-  // Endgame-Waffen-DoTs (0.04 × 358 maxHp ≈ 14/s), früh nicht mehr trivial/OP (0.04 × 100 = 4/s).
-  onHitStatus: 0.04, // Bruch enemy.maxHp/s
-  delayedDot: 0.04, // Bruch enemy.maxHp/s
+  burstDamage: 0.5, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × H (war 0,15 der Gegner-max-LP)
+  // claude:2026-12-05T10:31:56+01:00 — DoT-Arten: Koeffizient × H je Sekunde (und Stapel); Magnitude über `petDotMagnitude`.
+  onHitStatus: 0.02,
+  delayedDot: 0.02,
   accuracyDownEnemy: 0.5, // Bruch Accuracy-Abzug
   stealDrop: 1, // Erfolgschance
   heal: 0.15, // Bruch maxHp
   shield: 0.15, // Bruch maxHp
   armorRend: 0.3, // Bruch Zusatzschaden
-  guaranteedCrit: 0.15, // Bruch enemy.maxHp
+  guaranteedCrit: 0.36, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × Krit-Treffer (war 0,15 der Gegner-max-LP)
   wardRestore: 0.06, // claude:2026-10-18T02:00:00+02:00 — 1.3.0: Bruch player.maxHp (war Bruch maxWard, Deckel 0.15)
-  lifestealBurst: 0.12, // Bruch enemy.maxHp
+  lifestealBurst: 0.62, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × H; die Heilung hat ein eigenes Feld (`healValue`, PET_LIFESTEAL_HEAL_CAP)
   enemyAttackDelay: 2000, // ms
   blockNextEnemyHit: 1, // one-shot (value ungenutzt)
-  armorPierceHit: 0.15, // Bruch enemy.maxHp
-  multiHit: 0.06, // Bruch enemy.maxHp je Treffer
+  armorPierceHit: 0.38, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × H, ignoriert Rüstung
+  multiHit: 0.2, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × H je Treffer
   // claude:2026-10-18T02:00:00+02:00 — 1.3.0 Begleiter-Rework (design/1.3.0-begleiter-werte.md §2c).
-  currentHpStrike: 0.2, // Bruch der aktuellen enemyHp
-  crippleStrike: 0.06, // Bruch enemy.maxHp
-  cripplingPoison: 0.02, // Bruch enemy.maxHp/s
-  emberBrand: 0.02, // Bruch enemy.maxHp/s
-  emberDetonate: 0.05, // Bruch enemy.maxHp je Glut-Stapel
-  executeBleed: 0.03, // Bruch enemy.maxHp/s
+  currentHpStrike: 0.96, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × H × (aktuelle / max. Gegner-LP)
+  crippleStrike: 0.48, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × Krit-Treffer
+  cripplingPoison: 0.13, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × H je Sekunde
+  emberBrand: 0.055, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × H je Sekunde (auch Deckel von emberDetonate.burnValue)
+  emberDetonate: 0.22, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × H je Glut-Stapel
+  executeBleed: 0.085, // claude:2026-12-05T10:31:56+01:00 — Koeffizient × H je Sekunde
   frostBite: 1000, // ms Frost
   emergencyHeal: 0.15, // Bruch maxHp
   deathSave: 1, // one-shot (value ungenutzt)
 };
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E3): Deckel der Heilung von `lifestealBurst` (`PetCombatAbility.healValue`, Bruch der eigenen
+ * max. LP je Auslösung). Live 0,035; getrennt vom Schadens-Koeffizienten, sonst heilte `charnel` 36 % max. LP alle 5 s.
+ */
+export const PET_LIFESTEAL_HEAL_CAP = 0.05;
 
 /** Mindest-/Default-Intervall einer Pet-Ability (ms). Guard erzwingt intervalMs > 0. */
 export const PET_ABILITY_MIN_INTERVAL_MS = 1000;
@@ -3256,14 +3334,75 @@ export const PET_ABILITY_DELAYED_DOT_MS = 6000;
 export const PET_ABILITY_STATUS: StatusType[] = ["burn", "bleed", "poison", "frost"];
 
 /**
- * #276 §5.1 — DoT-Magnitude (Schaden PRO SEKUNDE) aus der neuen %-Semantik: `value` der Kinds
- * `onHitStatus`/`delayedDot` ist ein Bruch von enemy.maxHp pro Sekunde Status-Laufzeit.
- * combat-dev übergibt das Ergebnis an `applyEnemyStatus`; frost bleibt reiner Slow (Magnitude
- * irrelevant). Pure Funktion — EINZIGE Umrechnungsstelle, damit Sim/Tests/combat identisch rechnen.
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (Variante A): DoT-Magnitude (Schaden je Sekunde, beim Gift je Stapel) eines Begleiters =
+ * Koeffizient × `hit` (dein Durchschnittstreffer, `petAverageHit`), auf zwei Nachkommastellen (vorher ganzzahlig mit Boden 1 aus
+ * Gegner-LP; bei Tank-Treffern um 40 verfälschte der Boden die Werte um bis zu ×1,8). Pure Funktion, EINZIGE Umrechnungsstelle.
  */
-export function petDotMagnitude(enemyMaxHp: number, value: number): number {
-  return Math.max(1, Math.round(enemyMaxHp * value));
+export function petDotMagnitude(hit: number, value: number): number {
+  const h = Number.isFinite(hit) && hit > 0 ? hit : 0;
+  const v = Number.isFinite(value) && value > 0 ? value : 0;
+  return Math.max(0.01, Math.round(h * v * 100) / 100);
 }
+
+/** claude:2026-12-05T10:31:56+01:00 — 1.5 P7: die Kampfwerte, aus denen sich der Begleiter-Schaden ableitet (Teil von DerivedStats). */
+export interface PetHitStats {
+  attackDamageMin: number;
+  attackDamageMax: number;
+  critChance: number;
+  critDamage: number;
+}
+
+function petMeanHit(s: PetHitStats): number {
+  const lo = Number.isFinite(s.attackDamageMin) && s.attackDamageMin > 0 ? s.attackDamageMin : 0;
+  const hi = Number.isFinite(s.attackDamageMax) && s.attackDamageMax > 0 ? s.attackDamageMax : 0;
+  return (lo + hi) / 2;
+}
+
+function petCritMult(s: PetHitStats): number {
+  return Number.isFinite(s.critDamage) ? Math.min(CRIT_DAMAGE_CAP, Math.max(1, s.critDamage)) : 1;
+}
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (Chef E1, design/1.5/balance-pets.md §2): H = dein Durchschnittstreffer inklusive
+ * Krit-Erwartung, ohne Gegner-Rüstung und ohne Ausweichen: (min + max) / 2 × (1 + Krit-Chance × (Krit-Schaden − 1)), Krit-Schaden
+ * gedeckelt bei CRIT_DAMAGE_CAP. Basis jeder Schadens-Fähigkeit eines Begleiters (`value` × H). Pure, endlich, ≥ 0.
+ */
+export function petAverageHit(s: PetHitStats): number {
+  const cc = Number.isFinite(s.critChance) ? Math.min(1, Math.max(0, s.critChance)) : 0;
+  return petMeanHit(s) * (1 + cc * (petCritMult(s) - 1));
+}
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E7, Entscheid E1e): dein kritischer Treffer = (min + max) / 2 × Krit-Schaden (gedeckelt bei
+ * CRIT_DAMAGE_CAP), wie ein Krit des Spielers in `resolveAttack`. Basis der Krit-Arten (`PET_CRIT_KINDS`). Pure, endlich, ≥ 0.
+ */
+export function petCritHit(s: PetHitStats): number {
+  return petMeanHit(s) * petCritMult(s);
+}
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E1): Begleiter-Fähigkeiten, deren Schaden mit deinem Treffer skaliert (Variante A). Ersetzt
+ * `PET_PCT_DAMAGE_KINDS` samt 150×-Deckel aus dem nie ausgelieferten Hotfix 1.4.2.3. `onHitStatus` trägt kein Begleiter (E10), bleibt
+ * aber in der Liste, damit Content ihn nie wieder mit Prozent-LP rechnet.
+ */
+export const PET_HIT_SCALED_KINDS: readonly PetAbilityKind[] = [
+  "burstDamage",
+  "onHitStatus",
+  "delayedDot",
+  "guaranteedCrit",
+  "lifestealBurst",
+  "armorPierceHit",
+  "multiHit",
+  "currentHpStrike",
+  "crippleStrike",
+  "cripplingPoison",
+  "emberBrand",
+  "emberDetonate",
+  "executeBleed",
+];
+
+/** claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E7): Krit-Arten rechnen vom Krit-Treffer (`petCritHit`) statt vom Durchschnittstreffer. */
+export const PET_CRIT_KINDS: readonly PetAbilityKind[] = ["guaranteedCrit", "crippleStrike"];
 
 /**
  * #276 §5.2 — stealDrop-Bindung (Rare-Drop-Schutz, PFLICHT): `firePetAbility` (combat.ts) darf NUR
@@ -3319,8 +3458,16 @@ export interface PetCombatAbility {
   value?: number;
   /** claude:2026-10-18T02:00:00+02:00 — NUR `emberBrand`: Brand-Dauer in ms (Default PET_EMBER_BRAND_MS). */
   durationMs?: number;
-  /** claude:2026-10-18T02:00:00+02:00 — NUR `emberDetonate`: Brand-Magnitude (Bruch enemy.maxHp/s) vor der Zündung. */
+  /**
+   * claude:2026-10-18T02:00:00+02:00 — NUR `emberDetonate`: Brand-Magnitude vor der Zündung.
+   * claude:2026-12-05T10:31:56+01:00 — 1.5: Koeffizient × H je Sekunde (gedeckelt wie `emberBrand`).
+   */
   burnValue?: number;
+  /**
+   * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E3): NUR `lifestealBurst`: Heilung je Auslösung als Bruch der eigenen max. LP (gedeckelt bei
+   * PET_LIFESTEAL_HEAL_CAP). Getrennt vom Schadens-Koeffizienten `value`. Fehlt = keine Heilung.
+   */
+  healValue?: number;
 }
 
 export interface PetDef {
@@ -5482,6 +5629,24 @@ export function defaultParagonState(): ParagonState {
   return { checkpoint: 0, best: 0 };
 }
 
+// claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test, Chef 06.12.): seit 1.5 skaliert der Begleiter-Schaden mit dem eigenen Treffer; wer vor 1.5
+// Etage 100–300 erreicht hat, kommt jetzt realistisch bis ~35–45. Die Migration < 107 setzt einen Startpunkt über LIMIT auf TARGET zurück.
+/** Startpunkte (`paragon.checkpoint`) über dieser Etage setzt die Migration < 107 zurück; ein Rekord darüber löst den Hinweis aus. */
+export const PARAGON_REWORK_CHECKPOINT_LIMIT = 40;
+/** Neuer Startpunkt nach der Migration < 107 (die nächste Etage ist TARGET + 1). */
+export const PARAGON_REWORK_CHECKPOINT_TARGET = 30;
+
+/**
+ * claude:2026-12-06T11:27:59+01:00 — SAVE 107 (`GameState.towerReworkNotice`): Hinweis beim ersten Turm-Besuch nach 1.5. Alle drei Werte ganzzahlig
+ * 0..PARAGON_MAX_FLOOR. `oldCheckpoint` = Startpunkt vor der Migration, `newCheckpoint` = danach (gleich, wenn er nicht über dem Limit lag),
+ * `oldBest` = höchste je erreichte Etage (Rekord des Durchgangs oder der Aschesturz-Historie).
+ */
+export interface TowerReworkNotice {
+  oldCheckpoint: number;
+  newCheckpoint: number;
+  oldBest: number;
+}
+
 /**
  * Eine Meilenstein-Truhen-Stufe des Paragonturms (§7): ihre Rows rollen auf jeder Boss-Etage
  * ab `minFloor` (fehlend ⇒ 1 = immer). Spec-Staffelung: Basis-Rows immer, soulopal ab f≥10,
@@ -6960,6 +7125,14 @@ export interface CombatState {
   bossPhase?: number;
   bossPhaseMs?: number;
   bossAttackCount?: number;
+  /**
+   * claude:2026-12-05T09:16:45+01:00 — SAVE 105 (Hardmode, Update 1.5): Eigenschaften des laufenden Gegners, beim Begegnungsbeginn aus
+   * `state.rng` gewürfelt (engine/hardmode.ts `rollHardAffixes`), NUR im Hardmode. WIRD persistiert (ein mitten im Kampf gespeicherter
+   * Hardmode-Gegner behält seine Eigenschaften). Fehlt im Normalmodus und ohne Kampf.
+   */
+  hardAffixes?: HardAffixRoll[];
+  /** claude:2026-12-05T09:16:45+01:00 — Transient: Angriffe des Gegners seit Begegnungsbeginn für „Wuchtig“ (nie persistiert). */
+  hardAttackCount?: number;
 }
 
 /** Elementar-Zähler EINER Seite (Ziel der Effekte). */
@@ -7613,14 +7786,165 @@ export const PRESTIGE_POINTS_PER_TOTAL_LEVEL_STEP = 1;
 export const PRESTIGE_CHRONICLE_BONUS_FROM_CHAPTER = 22;
 /** … je Kapitel so viele Punkte. */
 export const PRESTIGE_POINTS_PER_LATE_CHAPTER = 2;
-/** Paragon-Bonus: je volle so viele Bestetagen (dieses Durchgangs) … */
-export const PRESTIGE_PARAGON_FLOOR_STEP = 10;
+/**
+ * Paragon-Bonus: je volle so viele Bestetagen (dieses Durchgangs) …
+ * claude:2026-12-06T11:27:59+01:00 — 1.5 Spieler-Test, Chef 06.12.: 10 → 4 (Begleiter-Schaden skaliert seit 1.5 mit dem eigenen Treffer, der
+ * Turm endet realistisch bei ~35–45). Mit Deckel 10 also die volle Paragon-Narbenzahl ab Etage 40.
+ */
+export const PRESTIGE_PARAGON_FLOOR_STEP = 4;
 /** … so viele Punkte. */
 export const PRESTIGE_POINTS_PER_PARAGON_STEP = 1;
 /** Deckel des Paragon-Anteils (Paragon ist endlos, Punkte nicht; Balance § 4). */
 export const PRESTIGE_PARAGON_POINTS_CAP = 10;
 /** Sanitize-Deckel der Historie (Schutz gegen aufgeblähte/manipulierte Saves). */
 export const PRESTIGE_HISTORY_MAX = 1000;
+
+// ── Hardmode und Aschegebunden (Update 1.5, Chef-Entscheid E5, design/1.5/hardmode-konzept.md) ──
+// claude:2026-12-05T09:16:45+01:00 — Startwerte (S) des Konzepts als benannte Konstanten; Kalibrierung per Simulation folgt
+// (design/1.5/balance-hardmode.md). Logik: engine/hardmode.ts (Skalierung, Eigenschaften, Beute), prestige.ts (Narben, erzwungener Sturz).
+
+/** Modus eines Durchgangs (SAVE 105, `PrestigeState.runMode`). */
+export type RunMode = "normal" | "hard";
+export const RUN_MODES: readonly RunMode[] = ["normal", "hard"];
+
+/**
+ * Grundskalierung jedes Hardmode-Gegners (Konzept § 2): Lebenspunkte; die Ward-Kapazität skaliert mit demselben Faktor.
+ * claude:2026-12-05T12:19:26+01:00 — Kalibrierung (balance-hardmode.md § 2, H4, Chef-Entscheid E-H2): 1,8 → 1,6 (trifft „Hardmode L ≈ normal L+12“).
+ */
+export const HARDMODE_HP_MULT = 1.6;
+/** … Schaden. claude:2026-12-05T12:19:26+01:00 — H4/E-H2: 1,5 → 1,35. */
+export const HARDMODE_DAMAGE_MULT = 1.35;
+/** … Treffsicherheit (bleibt 1,15, gilt auch im Raid). */
+export const HARDMODE_ACCURACY_MULT = 1.15;
+/**
+ * claude:2026-12-05T12:19:26+01:00 — Raid-eigene Hardmode-Skalierung (balance-hardmode.md § 4.3, H5): Raid-Gegner sind schon nach Raid-Stufe skaliert und tragen
+ * Bossphasen; im Hardmode bekommen sie deshalb diese milderen Faktoren statt HARDMODE_HP_MULT/HARDMODE_DAMAGE_MULT (Treffsicherheit wie global).
+ * Lebenspunkte und Ward-Kapazität …
+ */
+export const HARDMODE_RAID_HP_MULT = 1.4;
+/** … Schaden. */
+export const HARDMODE_RAID_DAMAGE_MULT = 1.25;
+
+/** Beute (Konzept § 3): Würfe mit GRUNDchance ≤ diesem Wert gelten als selten … */
+export const HARDMODE_RARE_DROP_MAX_BASE_CHANCE = 0.05;
+/** … und bekommen im Hardmode diesen Faktor auf die Chance (Vergleichswert desselben Wurfs, kein zusätzlicher Draw). */
+export const HARDMODE_RARE_DROP_MULT = 1.5;
+/** Narben (Konzept § 3): Faktor auf die gesamte Gutschrift eines Hardmode-Aschesturzes (abgerundet). */
+export const HARDMODE_SCARS_MULT = 1.25;
+
+/** Eigenschaften (Konzept § 2). Brennend/Giftig/Frostig sind eine Tabellenzeile (höchstens eine davon je Gegner). */
+export type HardAffixId =
+  | "vampiric"
+  | "regenerating"
+  | "armored"
+  | "swift"
+  | "frenzied"
+  | "crushing"
+  | "burning"
+  | "venomous"
+  | "frosty"
+  | "veiled"
+  | "unyielding";
+/** Alle Eigenschaften in fester Reihenfolge (Sanitize, Anzeige). */
+export const HARD_AFFIX_IDS: readonly HardAffixId[] = [
+  "vampiric",
+  "regenerating",
+  "armored",
+  "swift",
+  "frenzied",
+  "crushing",
+  "burning",
+  "venomous",
+  "frosty",
+  "veiled",
+  "unyielding",
+];
+/** Status je Element-Eigenschaft. */
+export const HARD_AFFIX_INFLICT_TYPE: Readonly<Record<"burning" | "venomous" | "frosty", StatusType>> = {
+  burning: "burn",
+  venomous: "poison",
+  frosty: "frost",
+};
+
+/** Eine gewürfelte Eigenschaft (`CombatState.hardAffixes`, SAVE 105). `statuses` nur bei „Unbeirrbar“ (die Immunitäten). */
+export interface HardAffixRoll {
+  id: HardAffixId;
+  statuses?: StatusType[];
+}
+
+/** Häufigkeit (Konzept § 2): normale Gegner tragen mit dieser Chance eine Eigenschaft … */
+export const HARD_AFFIX_NORMAL_CHANCE = 0.35;
+/** … ab dieser Gegnerstufe … */
+export const HARD_AFFIX_SECOND_FROM_LEVEL = 90;
+/** … mit dieser Chance zusätzlich eine zweite (nur wenn die erste gewürfelt wurde). */
+export const HARD_AFFIX_SECOND_CHANCE = 0.15;
+/** Elite- und Dungeon-Bosse tragen immer eine, ab dieser Stufe zwei (nicht im Raid, s. HARD_AFFIX_RAID_BOSS_COUNT). */
+export const HARD_AFFIX_BOSS_TWO_FROM_LEVEL = 150;
+/**
+ * claude:2026-12-05T12:19:26+01:00 — Raid-Raum-Bosse tragen im Hardmode genau so viele Eigenschaften, unabhängig von ihrer Stufe (balance-hardmode.md § 4.3, H7):
+ * die Bossphasen sind die zweite Schicht. Raid-Wellen folgen den Regeln normaler Gegner.
+ */
+export const HARD_AFFIX_RAID_BOSS_COUNT = 1;
+/** Paragon-Turm: jede Etage eine, jede so-vielte Etage zwei. */
+export const HARD_AFFIX_PARAGON_TWO_EVERY = 10;
+
+/**
+ * Vampirisch: Heilung je gelandetem Treffer, Anteil der max. LP. claude:2026-12-05T12:19:26+01:00 — Kalibrierung (balance-hardmode.md § 1, H2): 0,03 → 0,01.
+ * claude:2026-12-05T16:14:57+01:00 — E-F2-1 Option d, Teil b (design/1.5/balance-endstand-hard.md § 4.3/§ 9, Messung F2): 0,01 → 0,003. Prozentuale Erhaltung
+ * kippt ab etwa 5 min Kampfdauer in ein Patt (Raid-Bosse 30 von 30 Raid-Patts, Nahkampf-Endgame 14 Wächter-Lücken); gedrittelt schließt sie
+ * die Nahkampf-Lücken (Variante G). Raid-Raum-Bosse würfeln die Erhaltung zusätzlich gar nicht mehr (engine/hardmode.ts, Teil c).
+ */
+export const HARD_AFFIX_VAMPIRIC_HEAL_PCT = 0.003;
+/**
+ * Regenerierend: Regeneration je Sekunde, Anteil der max. LP (zusätzlich zur eigenen). claude:2026-12-05T12:19:26+01:00 — H1: 0,01 → 0,003.
+ * claude:2026-12-05T16:14:57+01:00 — E-F2-1 Option d, Teil b (balance-endstand-hard.md § 4.3/§ 9, Messung F2): 0,003 → 0,001. Mit 0,3 %/s trat das Patt
+ * (< 1 % Netto-Fortschritt in 60 s) ab rund 1 / (0,003 + 1/6000) ≈ 316 s Kampfdauer ohne Heilung ein; mit 0,1 %/s erst ab rund 860 s.
+ */
+export const HARD_AFFIX_REGEN_PCT_PER_SEC = 0.001;
+/** Gepanzert: Rüstung × Faktor. */
+export const HARD_AFFIX_ARMORED_DEFENSE_MULT = 1.6;
+/** Flink: Ausweichen × Faktor … */
+export const HARD_AFFIX_SWIFT_EVASION_MULT = 1.4;
+/** … und Angriffstakt × Faktor (kleiner = schneller). */
+export const HARD_AFFIX_SWIFT_INTERVAL_MULT = 0.85;
+/** Rasend: unter diesem LP-Anteil … */
+export const HARD_AFFIX_FRENZY_BELOW_HP_PCT = 0.5;
+/** … Schaden × Faktor. */
+export const HARD_AFFIX_FRENZY_DAMAGE_MULT = 1.5;
+/** Wuchtig: jeder n-te ausgeführte Angriff … */
+export const HARD_AFFIX_CRUSHING_EVERY = 4;
+/** … schlägt mit diesem Faktor. */
+export const HARD_AFFIX_CRUSHING_MULT = 2.5;
+/** Brennend/Giftig/Frostig: Anwendungschance je gelandetem Treffer. */
+export const HARD_AFFIX_INFLICT_CHANCE = 0.3;
+/** … Stärke = Grundwert + Gegnerstufe × Zuwachs (Schaden je Sekunde bei Brand/Gift; bei Frost ohne Wirkung). */
+export const HARD_AFFIX_INFLICT_MAGNITUDE_BASE = 1;
+export const HARD_AFFIX_INFLICT_MAGNITUDE_PER_LEVEL = 0.015;
+/** … Dauer in ms je Element. */
+export const HARD_AFFIX_INFLICT_DURATION_MS: Readonly<Record<"burning" | "venomous" | "frosty", number>> = {
+  burning: 6000,
+  venomous: 6000,
+  frosty: 5000,
+};
+/** Verhüllt: Ward-Schild zu Begegnungsbeginn, Anteil der max. LP. */
+export const HARD_AFFIX_VEILED_SHIELD_PCT = 0.25;
+/** Unbeirrbar: Zahl der zusätzlichen Immunitäten gegen Statusarten des Spielers. */
+export const HARD_AFFIX_UNYIELDING_STATUSES = 2;
+/** Statusarten, die der Spieler anwenden kann (Kandidaten für „Unbeirrbar“). */
+export const HARD_AFFIX_UNYIELDING_POOL: readonly StatusType[] = ["burn", "frost", "shock", "poison", "bleed", "void"];
+/**
+ * claude:2026-12-05T10:17:08+01:00 — Eigenschaften, die nie zusammen auf einem Gegner stehen (Chef-Entscheid nach dem Unschlagbar-Wächter, 05.12.): höchstens
+ * EINE Erhaltungs-Eigenschaft (Vampirisch oder Regenerierend), Flink nie mit Vampirisch. Gilt beim Wurf (engine/hardmode.ts) und in
+ * der Härtung des Spielstands (persistence). Die Werte selbst kalibriert die Messphase nach dem Begleiter-Umbau (P7).
+ * claude:2026-12-05T12:19:26+01:00 — H3 (Chef-Entscheid E-H1, balance-hardmode.md § 1.3): auch Flink nie mit Regenerierend, also Flink nie mit einer
+ * Erhaltungs-Eigenschaft (Flink + Regenerierend war mit keinem Regen-Wert > 0 schlagbar). Ein gespeicherter Kampf mit beiden verliert beim Laden
+ * den späteren Eintrag.
+ */
+export const HARD_AFFIX_EXCLUSIVE_PAIRS: readonly (readonly [HardAffixId, HardAffixId])[] = [
+  ["vampiric", "regenerating"],
+  ["swift", "vampiric"],
+  ["swift", "regenerating"],
+];
 
 // claude:2026-10-18T12:00:00+02:00 — Regel-Konstanten der Narbenbuch-Knoten (Balance § 5, Chef 18.10. Punkt 6).
 /** Lehrjahre (`prestigeEarlyXp`) wirkt auf Stufe 1 bis unter diese Stufe. */
@@ -7673,6 +7997,19 @@ export const PRESTIGE_ASH_SIGN_XP_PER_COUNT = 0.02;
 /** … höchstens so viel. Additiv zu Lehrjahre und Handgedächtnis (engine/prestige-effects.ts `prestigeSkillXpMult`). */
 export const PRESTIGE_ASH_SIGN_XP_CAP = 0.2;
 
+/**
+ * claude:2026-12-05T10:17:08+01:00 — SAVE 105: Zahl der REGULÄREN Aschestürze = alle Stürze ohne die erzwungenen vor erfüllter Freischaltung
+ * (`prestige.forcedEarlyCount`). Maßgeblich für „Zeichen der Asche“ und die Narbenbuch-Freischaltung (`prestigeCount`); `count`
+ * selbst bleibt die Durchgangsnummer (Quest-Laufanker, Rabenfracht-Sperre, Anzeige). Defensiv gegen Müll. Rein lesend.
+ */
+export function prestigeRegularCount(state: { prestige?: { count?: number; forcedEarlyCount?: number } }): number {
+  const raw = state.prestige?.count;
+  const count = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+  const rawEarly = state.prestige?.forcedEarlyCount;
+  const early = typeof rawEarly === "number" && Number.isFinite(rawEarly) && rawEarly > 0 ? Math.floor(rawEarly) : 0;
+  return Math.max(0, count - early);
+}
+
 /** Zeichen der Asche: XP-Anteil für `count` Aufstiege (0 ohne Aufstieg, gedeckelt). Reine Funktion. */
 export function prestigeAshSignXp(count: number): number {
   if (!Number.isFinite(count) || count <= 0) return 0;
@@ -7713,6 +8050,17 @@ export interface PrestigeRecord {
    * Aschestürze"). Fehlt bei Einträgen, die vor E1 geschrieben wurden (nur Test-Saves, v88 war nie live).
    */
   tally?: PrestigeRunTally;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Modus des beendeten Durchgangs (fehlt bei älteren Einträgen = normal). */
+  runMode?: RunMode;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: war der Durchgang aschegebunden (fehlt = nein)? */
+  ashbound?: boolean;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: endete der Durchgang durch einen Tod (erzwungener Aschesturz; fehlt = nein)? */
+  endedByDeath?: boolean;
+  /**
+   * claude:2026-12-05T10:17:08+01:00 — SAVE 105: erzwungener Aschesturz VOR erfüllter Freischaltung (4×99 + Kapitel 21). Er zahlte keine Basis- und
+   * Gold-Narben und zählt nicht als regulärer Sturz (`prestigeRegularCount`). Nur gesetzt, wenn wahr.
+   */
+  forcedEarly?: boolean;
 }
 
 // claude:2026-10-18T19:40:00+02:00 — Welle E1 (Chef-Wunsch 18.10.: animiertes Aufstiegs-Fenster mit den
@@ -7837,6 +8185,39 @@ export interface PrestigeState {
    * Scherbenaltar, bis `acknowledged`. Geschrieben nur von engine/prestige.ts `applyPrestigeRespec142`.
    */
   respec142: PrestigeRespec142 | null;
+  /**
+   * claude:2026-12-05T09:16:45+01:00 — SAVE 105: Modus des laufenden Durchgangs. Gesetzt bei der Charaktererstellung und von `ascend`
+   * für den nächsten Durchgang; kein Wechsel mitten im Durchgang. Fehlt (handgebaute Alt-States) = normal.
+   */
+  runMode?: RunMode;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Aschegebunden (jeder Tod erzwingt den Aschesturz). Fehlt = false. */
+  ashbound?: boolean;
+  /**
+   * claude:2026-12-05T09:16:45+01:00 — SAVE 105: erzwungener Aschesturz steht aus (nur mit `ashbound`). Solange gesetzt, ruht jeder
+   * Fortschritt (Tick und Offline-Nachholen zählen nur die Zeit), bis `ascend` im erzwungenen Pfad läuft. Fehlt = nichts steht aus.
+   */
+  forced?: PrestigeForced;
+  /**
+   * claude:2026-12-05T10:17:08+01:00 — SAVE 105: Zahl der erzwungenen Aschestürze VOR erfüllter Freischaltung (Teil von `count`). Sie zählen nicht für
+   * „Zeichen der Asche“ und nicht für Narbenbuch-Freischaltungen (`prestigeRegularCount` = count − forcedEarlyCount). Fehlt = 0;
+   * gespeichert nur, wenn > 0. Ganzzahl 0..count.
+   */
+  forcedEarlyCount?: number;
+}
+
+/** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Ort des Todes, der einen erzwungenen Aschesturz ausgelöst hat. */
+export type PrestigeForcedWhere = "zone" | "elite" | "dungeon" | "raid" | "paragon";
+export const PRESTIGE_FORCED_WHERE: readonly PrestigeForcedWhere[] = ["zone", "elite", "dungeon", "raid", "paragon"];
+
+/** claude:2026-12-05T09:16:45+01:00 — SAVE 105: der Tod, der den Durchgang beendet hat (`PrestigeState.forced`). */
+export interface PrestigeForced {
+  /** Gegner (Basis-Id; null, falls unbekannt). */
+  monsterId: MonsterId | null;
+  where: PrestigeForcedWhere;
+  /** Dungeon-Id (Dungeon) bzw. Raid-Id (Raid); fehlt sonst. */
+  placeId?: string;
+  /** Turm-Etage (Paragon); fehlt sonst. */
+  floor?: number;
 }
 
 /**
@@ -7894,7 +8275,18 @@ export function defaultPrestigePaidLedger(): PrestigePaidLedger {
 export function defaultPrestigeState(): PrestigeState {
   // claude:2026-10-30T18:38:00+01:00 — SAVE 99: mit leerem Hauptbuch.
   // claude:2026-10-31T14:58:54+01:00 — SAVE 102: ohne Rückgabe-Beleg.
-  return { count: 0, points: 0, pointsSpent: 0, runStart: defaultPrestigeRunBaseline(), history: [], paid: defaultPrestigePaidLedger(), respec142: null };
+  // claude:2026-12-05T09:16:45+01:00 — SAVE 105: Normalmodus, nicht aschegebunden, kein erzwungener Sturz.
+  return {
+    count: 0,
+    points: 0,
+    pointsSpent: 0,
+    runStart: defaultPrestigeRunBaseline(),
+    history: [],
+    paid: defaultPrestigePaidLedger(),
+    respec142: null,
+    runMode: "normal",
+    ashbound: false,
+  };
 }
 
 /**
@@ -8471,6 +8863,36 @@ export interface GameState {
    * `clearQueueTemplate`, `renameQueueTemplate`). Spieler-Vorliebe, bleibt beim Aschesturz. Alt-Saves: `[null, null, null]`.
    */
   queueTemplates: (QueueTemplate | null)[];
+  /**
+   * claude:2026-12-05T10:31:56+01:00 — SAVE 106 (Update 1.5, Begleiter-Umbau, Entscheide E1b/E1c): je eine kostenlose Neuverteilung für das
+   * Narbenbuch und den Jägerkodex, nur für Spielstände von vor 1.5 (Migration < 106). null = nie erhalten (neue Spiele). Verben nur über
+   * engine/talentRespec.ts. Bleibt beim Aschesturz.
+   */
+  respecVouchers: TalentRespecVouchers | null;
+  /**
+   * claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test, Chef 06.12.): Hinweis zum entschärften Turm-Startpunkt, gesetzt nur von der Migration
+   * < 107 für Stände mit einem Turm-Rekord über PARAGON_REWORK_CHECKPOINT_LIMIT. null = nichts zu melden (neue Spiele, bestätigt). Verben nur über
+   * engine/paragon.ts (`towerReworkNoticePending`, `acknowledgeTowerReworkNotice`). Bleibt beim Aschesturz, bis bestätigt.
+   */
+  towerReworkNotice: TowerReworkNotice | null;
+}
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — SAVE 106: Bäume mit Neuverteilungs-Gutschein (Narbenbuch, Jägerkodex) in fester Reihenfolge.
+ */
+export const TALENT_RESPEC_VOUCHER_TREES = ["prestige", "slayer"] as const;
+export type TalentRespecVoucherTree = (typeof TALENT_RESPEC_VOUCHER_TREES)[number];
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — SAVE 106 (`GameState.respecVouchers`): offene Gutscheine je Baum (true = eine kostenlose Neuverteilung
+ * einlösbar; nach dem Einlösen false) und ob der Hinweis bestätigt ist. Ein Gutschein setzt freiwillig alle Ränge des Baums zurück und
+ * erstattet die Kosten; ohne Einlösen ändert sich nichts.
+ */
+export interface TalentRespecVouchers {
+  prestige: boolean;
+  slayer: boolean;
+  /** „Verstanden“ am Hinweis (Band und Kasten verschwinden; offene Gutscheine bleiben einlösbar). */
+  acknowledged: boolean;
 }
 
 /**
@@ -9702,7 +10124,7 @@ export function prestigeTalentValue(state: GameState, content: ContentDB, kind: 
   if (!ranks) return 0;
   const tree = content.talentTrees?.find((t) => t.id === PRESTIGE_TALENT_TREE_ID);
   if (!tree || tree.unlock.skill !== undefined) return 0;
-  if ((state.prestige?.count ?? 0) < (tree.unlock.prestigeCount ?? 0)) return 0;
+  if (prestigeRegularCount(state) < (tree.unlock.prestigeCount ?? 0)) return 0; // claude:2026-12-05T10:17:08+01:00 — nur reguläre Stürze (SAVE 105)
   let sum = 0;
   for (const node of tree.nodes) {
     if (node.effect.kind !== kind) continue;

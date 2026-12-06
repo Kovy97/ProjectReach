@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { content } from "@hearthforge/content";
-import { computeStats, countSetPieces, meetsRequirements, spellFocusMult, itemTier } from "@hearthforge/engine";
+import { computeStats, countSetPieces, levelFromXp, meetsRequirements, meetsToolRequirements, spellFocusMult, itemTier } from "@hearthforge/engine";
 import type { AffixDef, ContentDB, EquipBonus, EquipSlot, ItemDef, ItemInstance, LocalizedString, SetDef, SetEffectDef, SetTierDef } from "@hearthforge/shared";
-import { ARROW_TIER_RANGED_LEVEL, ATTRIBUTES, EQUIP_SLOT_LABELS, TOOL_SLOTS, WEAPON_TYPE_SPECIALTY, effectiveWeaponEffects, isStatusEffectType, enchantSlotsFor, getItemRarity, RARITY_LABEL, instanceDisplayName, instanceBonusDelta, DEFENSE_MITIGATION_K, DEFENSE_MITIGATION_MAX, consumableHeal, TEMPO_REDUCTION_CAP } from "@hearthforge/shared";
+import { ARROW_TIER_RANGED_LEVEL, ATTRIBUTES, EQUIP_SLOT_LABELS, TOOL_SLOTS, WEAPON_TYPE_SPECIALTY, effectiveWeaponEffects, isStatusEffectType, enchantSlotsFor, getItemRarity, RARITY_LABEL, instanceDisplayName, instanceBonusDelta, DEFENSE_MITIGATION_K, DEFENSE_MITIGATION_MAX, consumableHeal, TEMPO_REDUCTION_CAP, HEAVY_HIT_ARMOR_SLOTS, HEAVY_HIT_DAMPING_PER_LEATHER, HEAVY_HIT_DAMPING_PER_PLATE } from "@hearthforge/shared"; // claude:2026-12-05T14:56:12+01:00 — +HEAVY_HIT_* (Wuchtdämpfung)
 import { isEnchantable, runeFitsHint, runeTargetLabel } from "../runeTargets";
 import { useGameStateMaybe } from "../game/GameContext";
 import { useI18n } from "../i18n";
@@ -853,6 +853,14 @@ function DefenseGroup({
       <StatRow key="ward" icon={statIcon("icon_attribute_ward", "🔮")} label={t("stat.wardPool")} value={`+${formatStat(item.wardCapacity)}`} delta={deltaTagFor(deltaMap, "wardCapacity", item.wardCapacity)} />,
     );
   }
+  // claude:2026-12-05T14:56:12+01:00 — Update 1.5 „Wuchtdämpfung“: Beitrag dieses Teils (nur Rüstungsplätze; Klasse wie engine/heavy-hit.ts:
+  // armorRating ⇒ Platte, sonst evasionRating ⇒ Leder). Die Bedingungen (kein Schild, keine Magiewaffe) erklärt die Kampfwert-Zeile.
+  if (item.slot && (HEAVY_HIT_ARMOR_SLOTS as readonly string[]).includes(item.slot)) {
+    const share = item.armorRating ? HEAVY_HIT_DAMPING_PER_PLATE : item.evasionRating ? HEAVY_HIT_DAMPING_PER_LEATHER : 0;
+    if (share > 0) {
+      rows.push(<StatRow key="heavyhit" icon={statIcon("icon_attribute_defense", "🛡️")} label={t("stat.heavyHit")} value={`+${Math.round(share * 100)}%`} />);
+    }
+  }
 
   if (rows.length === 0) return null;
   // codex:2026-08-01T13:36:00+02:00 — Explizite Rasterklasse hält Defense in seinem
@@ -1001,6 +1009,18 @@ function MiscRows({
     // sie in einen Werkzeug-Slot statt in die Waffenhand legt; reine Werkzeuge behalten den alten Satz.
     const dualUse = item.type === "equipment" && !!item.slot;
     rows.push(<div key="toolhint" className="itip-tag itip-tool-hint">{t(dualUse ? "item.toolHintDual" : "item.toolHint")}</div>);
+    // claude:2026-11-06T18:12:57+01:00 — Hotfix 1.4.2.3: Anforderung auf einem anderen Skill (Äxte: Angriff) → als Werkzeug
+    // genügt dieselbe Stufe im Werkzeug-Beruf (engine `meetsToolRequirements`).
+    const reqs = item.requirements ? Object.entries(item.requirements).filter(([, lv]) => (lv ?? 0) > 0) : [];
+    if (reqs.some(([sk]) => sk !== item.tool!.skill)) {
+      const level = Math.max(...reqs.map(([, lv]) => lv ?? 0));
+      rows.push(
+        // claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: Werkzeug-Zeile als erfüllt zeigen, wenn die Werkzeug-Anforderung erfüllt ist.
+        <div key="toolreqalt" className={`itip-tag itip-tool-hint${state != null && meetsToolRequirements(state, item) ? " itip-tool-hint--met" : ""}`}>
+          {t("item.toolReqAlt").replace("{skill}", skillName).replace("{level}", String(level))}
+        </div>,
+      );
+    }
   }
 
   // Heal amount — realer Wert via consumableHeal(item, maxHp); Fallback ohne State ist der flache
@@ -1478,15 +1498,16 @@ function RequirementsSection({ item }: { item: ItemDef }): JSX.Element | null {
   if (entries.length === 0) return null;
 
   // Only compute met/unmet when there is an active game state.
-  const ok = state != null ? meetsRequirements(state, item) : null;
+  // claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: jede Zeile nach ihrer eigenen Skill-Stufe färben (Axt: „Angriff 40“ bei Angriff 30 war neutral, weil Holzfällen als Werkzeug genügt).
+  const levelOf = (sk: string): number => levelFromXp(state?.skills[sk]?.xp ?? 0);
 
   return (
     <>
       {entries.map(([k, v]) => {
         const skill = content.skills[k];
         const skillName = skill ? tr(skill.name) : k;
-        // When ok is null (no active game), render neutrally without unmet styling.
-        const unmet = ok === false;
+        // Ohne aktives Spiel neutral rendern.
+        const unmet = state != null && levelOf(k) < (v ?? 0);
         return (
           <div key={k} className={`itip-req-row${unmet ? " itip-req-unmet" : ""}`}>
             <span className="itip-req-label">

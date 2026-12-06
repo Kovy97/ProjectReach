@@ -33,6 +33,9 @@ export function stopCombat(state: GameState): void {
   state.combat.effectCounters = undefined; // Spezial-Effekt-Zähler resetten bei Kampfende (§2.3.4)
   state.combat.elemental = undefined; // Elementar-Zähler (Frost/Schock/Gift) verfallen bei Kampfende
   clearBossPhase(state.combat); // claude:2026-10-25T05:50:00+02:00 — Bossphasen-Zustand verfällt bei Kampfende
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: die Eigenschaften gehören zur beendeten Begegnung (Normalmodus: Felder fehlen, kein Schreibzugriff).
+  if (state.combat.hardAffixes !== undefined) delete state.combat.hardAffixes;
+  if (state.combat.hardAttackCount !== undefined) delete state.combat.hardAttackCount;
   // BEWUSST NICHT geleert: cooldownRemainingMs + lastKill. Der Kill-Cooldown gilt IMMER — Stop+Start
   // darf ihn nicht überspringen (startCombat übernimmt den Rest). Außerhalb des Kampfs ruht er
   // eingefroren (combatStep läuft nicht) und läuft beim nächsten Kampfstart zu Ende. Seit Sweep6

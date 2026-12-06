@@ -18,6 +18,7 @@ import {
   PET_ABILITY_CAP,
   PET_ABILITY_MIN_INTERVAL_MS,
   PET_ECHO_FACTOR,
+  PET_LIFESTEAL_HEAL_CAP, // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E3)
   PET_ROOTFIND_SEED_SHARE,
   PET_SKILL_EFFECT_CAP,
 } from "@hearthforge/shared";
@@ -624,6 +625,8 @@ export interface ActivePetAbility {
   durationMs?: number;
   /** claude:2026-10-18T02:00:00+02:00 — Nur `emberDetonate`: Brand-Magnitude vor der Zündung (gedeckelt wie emberBrand). */
   burnValue?: number;
+  /** claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E3): Nur `lifestealBurst`: Heilung je Auslösung (Bruch max. LP, gedeckelt bei PET_LIFESTEAL_HEAL_CAP). */
+  healValue?: number;
 }
 
 /**
@@ -650,6 +653,11 @@ export function petCombatAbility(state: GameState, content: ContentDB): ActivePe
     out.durationMs = ab.durationMs;
   }
   if (ab.kind === "emberDetonate") out.burnValue = capAbility("emberBrand", ab.burnValue ?? 0);
+  // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E3): Heilung von lifestealBurst eigenes Feld mit eigenem Deckel (nicht der Schadens-Koeffizient).
+  if (ab.kind === "lifestealBurst") {
+    const h = ab.healValue ?? 0;
+    out.healValue = Number.isFinite(h) ? Math.max(0, Math.min(PET_LIFESTEAL_HEAL_CAP, h)) : 0;
+  }
   return out;
 }
 

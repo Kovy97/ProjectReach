@@ -11,6 +11,8 @@ import { erwarteSave99Flaechen } from "./save99-test-helper"; // claude:2026-10-
 import { erwarteSave100Flaechen } from "./save100-test-helper"; // claude:2026-10-30T22:28:00+01:00 — SAVE 100
 import { erwarteSave101Flaechen } from "./save101-test-helper"; // claude:2026-10-31T11:46:28+01:00 — SAVE 101
 import { erwarteSave103Flaechen } from "./save103-test-helper"; // claude:2026-10-31T16:08:21+01:00 — SAVE 103
+import { erwarteSave106Flaechen } from "./save106-test-helper"; // claude:2026-12-05T10:49:22+01:00 — SAVE 106
+import { erwarteSave107Flaechen } from "./save107-test-helper"; // claude:2026-12-06T11:27:59+01:00 — SAVE 107
 import { deserialize, serialize } from "./index";
 
 /**
@@ -154,6 +156,8 @@ describe("Migration v84 → v85 (Jagen)", () => {
     erwarteSave100Flaechen(erwartet.state); // claude:2026-10-30T22:28:00+01:00 — SAVE 100 (1.4.2): leeres Kaufbuch, Gebührenschein-Schalter aus
     erwarteSave101Flaechen(erwartet.state); // claude:2026-10-31T11:46:28+01:00 — SAVE 101 (1.4.2): keine angepinnten Rezepte
     erwarteSave103Flaechen(erwartet.state); // claude:2026-10-31T16:08:21+01:00 — SAVE 103 (1.4.2): drei leere Warteschlangen-Vorlagen
+    erwarteSave106Flaechen(erwartet.state, s); // claude:2026-12-05T10:49:22+01:00 — SAVE 106 (1.5): Neuverteilungs-Gutscheine
+    erwarteSave107Flaechen(erwartet.state); // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test): kein Turm-Hinweis, Startpunkt unverändert
     erwartet.state.bankOrder = (erwartet.state.bankOrder ?? []).filter((id): id is string => typeof id === "string" && !storagePredicate(content)(id));
     expect(withoutDiscovered(JSON.parse(serialize(s, raw.savedAt)) as SaveShape)).toEqual(withoutDiscovered(erwartet));
     const again = deserialize(serialize(s, raw.savedAt), content, raw.savedAt)!;
@@ -421,6 +425,8 @@ describe("v85-Fixture: Round-Trip mit Jagd-Stand", () => {
     erwarteSave100Flaechen(erwartet.state); // claude:2026-10-30T22:28:00+01:00 — SAVE 100 (1.4.2): leeres Kaufbuch, Gebührenschein-Schalter aus
     erwarteSave101Flaechen(erwartet.state); // claude:2026-10-31T11:46:28+01:00 — SAVE 101 (1.4.2): keine angepinnten Rezepte
     erwarteSave103Flaechen(erwartet.state); // claude:2026-10-31T16:08:21+01:00 — SAVE 103 (1.4.2): drei leere Warteschlangen-Vorlagen
+    erwarteSave106Flaechen(erwartet.state, s); // claude:2026-12-05T10:49:22+01:00 — SAVE 106 (1.5): Neuverteilungs-Gutscheine
+    erwarteSave107Flaechen(erwartet.state); // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test): kein Turm-Hinweis, Startpunkt unverändert
     erwartet.state.bankOrder = (erwartet.state.bankOrder ?? []).filter((id): id is string => typeof id === "string" && !storagePredicate(content)(id));
     expect(JSON.parse(serialize(s, raw.savedAt))).toEqual(erwartet);
   });

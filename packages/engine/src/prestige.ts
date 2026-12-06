@@ -10,6 +10,7 @@ import type {
   ItemInstance,
   MonsterId,
   PetId,
+  PrestigeForced, // claude:2026-12-05T09:16:45+01:00 — SAVE 105 erzwungener Aschesturz
   PrestigePaidLedger,
   PrestigeRecord,
   PrestigeRespec142, // claude:2026-10-31T14:58:54+01:00 — SAVE 102 Rückgabe/Nachzahlung
@@ -17,12 +18,15 @@ import type {
   PrestigeRunTally,
   QuestDef,
   RaidDifficulty,
+  RunMode, // claude:2026-12-05T09:16:45+01:00 — SAVE 105 Modus je Durchgang
   SkillId,
   WeaponStyle,
 } from "@hearthforge/shared";
 import {
   DUNGEON_VARIANT_PREFIX,
   EQUIP_SLOTS,
+  HARDMODE_SCARS_MULT, // claude:2026-12-05T09:16:45+01:00 — Hardmode-Narbenbonus
+  RUN_MODES, // claude:2026-12-05T09:16:45+01:00
   PRESTIGE_AP_STEP,
   PRESTIGE_DUNGEON_POINTS_CAP,
   PRESTIGE_DUNGEON_STEP,
@@ -47,6 +51,8 @@ import {
   PRESTIGE_PARAGON_FLOOR_STEP,
   PRESTIGE_PARAGON_POINTS_CAP,
   PRESTIGE_POINTS_BASE,
+  prestigeAshSignXp, // claude:2026-12-05T10:17:08+01:00 — Vorschau „Zeichen der Asche“ nach dem Sturz
+  prestigeRegularCount, // claude:2026-12-05T10:17:08+01:00 — reguläre Stürze (SAVE 105)
   PRESTIGE_POINTS_CORE_99,
   PRESTIGE_POINTS_PER_99,
   PRESTIGE_POINTS_PER_EXTRA_99,
@@ -78,6 +84,7 @@ import { mintInstanceId } from "./enchant";
 import { talentEffect } from "./talents";
 import { isDungeonUnlocked } from "./dungeon"; // claude:2026-10-31T15:36:11+01:00 — SAVE 102: Alte-Pfade-Dungeons über die Rückgabe offen halten
 import { monsterKills, seenDropCount } from "./drops"; // claude:2026-10-30T18:44:00+01:00 — 1.4.2 Bestiarium-Quelle
+import { isAshbound, isHardmode, prestigeForcedPending, runModeOf } from "./hardmode"; // claude:2026-12-05T09:16:45+01:00 — Hardmode/Aschegebunden (Update 1.5)
 
 // ───────────────────────────────────────────────────────────────────────────
 // claude:2026-10-17T23:30:00+02:00 — PRESTIGE-FUNDAMENT (1.3, Welle B1, SAVE 88).
@@ -194,6 +201,8 @@ export const PRESTIGE_STATE_FIELDS: Readonly<Record<keyof GameState, PrestigeFie
   tokenShopLedger: "keep", // claude:2026-10-30T22:28:00+01:00 — Belohnungsladen 1.4.2 (L2): Grenzen laufen über den Sturz weiter, sonst schenkte ein Sturz frische Tages-/Wochenkäufe
   pinnedRecipes: "keep", // claude:2026-10-31T11:46:28+01:00 — Rezepte anpinnen (1.4.2, SAVE 101): Spieler-Vorliebe wie thievingRisk, überlebt den Aschesturz
   queueTemplates: "keep", // claude:2026-10-31T16:08:21+01:00 — Warteschlangen-Vorlagen (1.4.2, SAVE 103): gespeicherte Planung des Spielers, überlebt den Aschesturz
+  respecVouchers: "keep", // claude:2026-12-05T10:31:56+01:00 — SAVE 106 (1.5): Neuverteilungs-Gutscheine für Narbenbuch und Jägerkodex, bleiben beim Aschesturz
+  towerReworkNotice: "keep", // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test, Chef 06.12.): Turm-Hinweis kommt auch nach einem Sturz noch, bis er bestätigt ist
 };
 
 /** WÄCHTERLISTE (Charakter): jedes CharacterState-Feld genau einmal (Muster PRESTIGE_STATE_FIELDS). */
@@ -272,6 +281,17 @@ export function prestigeUnlock(state: GameState, content: ContentDB): PrestigeUn
   return { ok: skills99 >= PRESTIGE_REQUIRED_99 && chronicleDone, skills99, required: PRESTIGE_REQUIRED_99, chronicleDone };
 }
 
+/**
+ * claude:2026-12-05T10:17:08+01:00 — SAVE 105 (Chef-Entscheid 05.12.): steht ein erzwungener Aschesturz aus, OHNE dass die Freischaltung (4×99 + Kapitel 21)
+ * erfüllt ist? Ein solcher Sturz zahlt keine Basis- und keine Gold-Narben (trivial erreichbar: Startgold, verkaufte Truhe), nur die
+ * echten Fortschritts-Quellen des Durchgangs und die einmaligen Quellen (weiterhin nur einmal), und er zählt nicht als regulärer
+ * Sturz (`prestige.forcedEarlyCount`, `prestigeRegularCount`: kein „Zeichen der Asche“, keine Narbenbuch-Freischaltung). Mit
+ * erfüllter Freischaltung ist der erzwungene Sturz in allem ein regulärer. Rein lesend.
+ */
+export function prestigeForcedEarly(state: GameState, content: ContentDB): boolean {
+  return prestigeForcedPending(state) !== null && !prestigeUnlock(state, content).ok;
+}
+
 // ── Narbenquellen (1.4.2 „Aschesturz 2.0“) ─────────────────────────────────
 // claude:2026-10-30T18:44:00+01:00 — design/1.4.2-aschesturz-spec.md § 2: „je Sturz“ (Leistung dieses Durchgangs,
 // × (1 + prestigePointsMult)) und „einmalig“ (Sammlung, über das Hauptbuch `prestige.paid`, ohne Faktor, E1: Auszahlung
@@ -322,6 +342,11 @@ export interface PrestigePointsSource {
   paid?: number;
   /** Nur `once`: größte erreichbare Menge laut Content (Begleiter, Einträge, Gesamt-AP, 3 Schwierigkeiten). */
   total?: number;
+  /**
+   * claude:2026-12-05T10:17:08+01:00 — SAVE 105: Quelle entfällt bei diesem Sturz (erzwungener Aschesturz vor der Freischaltung: Basis und Gold); `scars` ist
+   * dann 0, `cap` zeigt den regulären Deckel. Nur gesetzt, wenn wahr.
+   */
+  withheld?: boolean;
 }
 
 export interface PrestigePointsBreakdown {
@@ -377,10 +402,24 @@ export interface PrestigePointsBreakdown {
   subtotal: number;
   /** Anteil aus `prestigePointsMult` („Der tiefere Schnitt"), 0 ohne Rang. */
   pointsMult: number;
-  /** Zuschlag durch `pointsMult` (= runTotal − runSubtotal = total − subtotal). */
+  /** Zuschlag durch `pointsMult` (= runTotal − runSubtotal). */
   fromMult: number;
-  /** Gutschrift dieses Aufstiegs: runTotal + onceTotal. */
+  /**
+   * Gutschrift dieses Aufstiegs: runTotal + onceTotal + fromHardmode.
+   * claude:2026-12-05T09:16:45+01:00 — SAVE 105: im Hardmode floor((runTotal + onceTotal) × HARDMODE_SCARS_MULT).
+   */
   total: number;
+  /** claude:2026-12-05T09:16:45+01:00 — Läuft der Durchgang im Hardmode (Narbenbonus)? */
+  hardmode: boolean;
+  /** claude:2026-12-05T09:16:45+01:00 — Faktor des Hardmode-Bonus auf die ganze Gutschrift (HARDMODE_SCARS_MULT im Hardmode, sonst 1). */
+  hardmodeMult: number;
+  /** claude:2026-12-05T09:16:45+01:00 — Zuschlag durch den Hardmode (= total − runTotal − onceTotal), 0 im Normalmodus. */
+  fromHardmode: number;
+  /**
+   * claude:2026-12-05T10:17:08+01:00 — Erzwungener Sturz vor der Freischaltung (`prestigeForcedEarly`): Basis und Gold entfallen (Quellen mit `withheld`),
+   * und der Sturz zählt nicht als regulärer (kein „Zeichen der Asche“, keine Narbenbuch-Freischaltung).
+   */
+  forcedEarly: boolean;
 }
 
 /** Anzeige-Reihenfolge der Narbenquellen (Spec § 2.1 und § 2.2). */
@@ -460,13 +499,16 @@ function raidClearsOf(state: GameState): Record<RaidDifficulty, number> {
  * Punkte-Vorschau für den Altar. claude:2026-10-18T12:00:00+02:00 — kalibrierte Formel (Balance § 4):
  * floor( (BASE + PER_99·min(n99, CORE) + PER_EXTRA_99·max(0, n99 − CORE) + floor(max(0, TL − 1000) / 50)
  *         + 2·Kapitel ≥ 22 + min(10, floor(Paragon-Best / 10))) × (1 + prestigePointsMult) ).
+ * claude:2026-12-06T11:27:59+01:00 — 1.5 Spieler-Test, Chef 06.12.: Paragon-Anteil jetzt min(10, floor(Paragon-Best / 4)) (PRESTIGE_PARAGON_FLOOR_STEP 4).
  * claude:2026-10-30T18:44:00+01:00 — 1.4.2 (Spec § 2): plus Gold, Dungeons, Slayer, Raid (je Sturz, mit Faktor) und die
  * einmaligen Quellen Begleiter, Bestiarium, Erfolge, Raid-Erstabschluss (ohne Faktor, nur was nicht im Hauptbuch steht).
  * `total` = floor(runSubtotal × (1 + mult)) + onceTotal = exakt die Gutschrift von `ascend`.
  * Ganzzahlig, rein lesend; alle Zahlen über die PRESTIGE_*-Konstanten in shared.
  */
 export function prestigePointsPreview(state: GameState, content: ContentDB): PrestigePointsBreakdown {
-  const fromBase = PRESTIGE_POINTS_BASE;
+  // claude:2026-12-05T10:17:08+01:00 — erzwungener Sturz vor der Freischaltung: keine Basis-, keine Gold-Narben (s. prestigeForcedEarly).
+  const forcedEarly = prestigeForcedEarly(state, content);
+  const fromBase = forcedEarly ? 0 : PRESTIGE_POINTS_BASE;
   const skillCount = Object.keys(content.skills).length;
   const skills99 = prestigeSkills99(state, content);
   const skillScars = (n: number): number =>
@@ -505,7 +547,8 @@ export function prestigePointsPreview(state: GameState, content: ContentDB): Pre
   const runStart = state.prestige?.runStart ?? defaultPrestigeRunBaseline();
   const now = prestigeRunCounters(state);
   const gold = nonNegInt(state.character?.gold);
-  const goldStep = stepped(gold, PRESTIGE_GOLD_STEP, 1, PRESTIGE_GOLD_POINTS_CAP);
+  const goldStepRaw = stepped(gold, PRESTIGE_GOLD_STEP, 1, PRESTIGE_GOLD_POINTS_CAP);
+  const goldStep = forcedEarly ? { scars: 0, next: null } : goldStepRaw; // claude:2026-12-05T10:17:08+01:00
   const runDungeons = Math.max(0, now.dungeons - nonNegInt(runStart.dungeons));
   const dungeonStep = stepped(runDungeons, PRESTIGE_DUNGEON_STEP, 1, PRESTIGE_DUNGEON_POINTS_CAP);
   const runSlayerTasks = Math.max(0, now.slayerTasks - nonNegInt(runStart.slayerTasks));
@@ -566,7 +609,12 @@ export function prestigePointsPreview(state: GameState, content: ContentDB): Pre
   // Winziger Epsilon gegen Darstellungsfehler (z. B. 0,1-Schritte); bei den Content-Werten (0,25/0,5) exakt.
   const runTotal = pointsMult > 0 ? Math.floor(runSubtotal * (1 + pointsMult) + 1e-9) : runSubtotal;
   const subtotal = runSubtotal + onceTotal;
-  const total = runTotal + onceTotal;
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode (Konzept § 3): ×HARDMODE_SCARS_MULT auf den ganzen Aschesturz, abgerundet (dieselbe Zahl in Vorschau, Altar und
+  // `ascend`; auch der erzwungene Sturz eines aschegebundenen Hardmode-Durchgangs). Normalmodus: unverändert.
+  const hardmode = isHardmode(state);
+  const hardmodeMult = hardmode ? HARDMODE_SCARS_MULT : 1;
+  const beforeHardmode = runTotal + onceTotal;
+  const total = hardmode ? Math.floor(beforeHardmode * hardmodeMult + 1e-9) : beforeHardmode;
 
   const totalLevelNext =
     fromTotalLevel >= totalLevelCap
@@ -575,7 +623,10 @@ export function prestigePointsPreview(state: GameState, content: ContentDB): Pre
         ? PRESTIGE_TOTAL_LEVEL_THRESHOLD + PRESTIGE_TOTAL_LEVEL_STEP - level
         : PRESTIGE_TOTAL_LEVEL_STEP - (over % PRESTIGE_TOTAL_LEVEL_STEP);
   const sources: PrestigePointsSource[] = [
-    { id: "base", kind: "run", amount: 1, scars: fromBase, cap: fromBase, next: null },
+    // claude:2026-12-05T10:17:08+01:00 — `withheld`: entfällt beim erzwungenen Sturz vor der Freischaltung (Deckel = regulärer Betrag).
+    forcedEarly
+      ? { id: "base", kind: "run", amount: 1, scars: 0, cap: PRESTIGE_POINTS_BASE, next: null, withheld: true }
+      : { id: "base", kind: "run", amount: 1, scars: fromBase, cap: fromBase, next: null },
     { id: "skills99", kind: "run", amount: skills99, scars: fromSkills, cap: skillScars(skillCount), next: skills99 < skillCount ? 1 : null },
     { id: "totalLevel", kind: "run", amount: level, scars: fromTotalLevel, cap: totalLevelCap, next: totalLevelNext },
     {
@@ -594,7 +645,9 @@ export function prestigePointsPreview(state: GameState, content: ContentDB): Pre
       cap: PRESTIGE_PARAGON_POINTS_CAP,
       next: fromParagon >= PRESTIGE_PARAGON_POINTS_CAP ? null : PRESTIGE_PARAGON_FLOOR_STEP - (paragonBest % PRESTIGE_PARAGON_FLOOR_STEP),
     },
-    { id: "gold", kind: "run", amount: gold, scars: goldStep.scars, cap: PRESTIGE_GOLD_POINTS_CAP, next: goldStep.next },
+    forcedEarly
+      ? { id: "gold", kind: "run", amount: gold, scars: 0, cap: PRESTIGE_GOLD_POINTS_CAP, next: null, withheld: true } // claude:2026-12-05T10:17:08+01:00
+      : { id: "gold", kind: "run", amount: gold, scars: goldStep.scars, cap: PRESTIGE_GOLD_POINTS_CAP, next: goldStep.next },
     { id: "dungeons", kind: "run", amount: runDungeons, scars: dungeonStep.scars, cap: PRESTIGE_DUNGEON_POINTS_CAP, next: dungeonStep.next },
     { id: "slayer", kind: "run", amount: runSlayerTasks, scars: slayerStep.scars, cap: PRESTIGE_SLAYER_POINTS_CAP, next: slayerStep.next },
     { id: "raid", kind: "run", amount: raidCount, scars: fromRaid, cap: PRESTIGE_RAID_POINTS_CAP, next: fromRaid >= PRESTIGE_RAID_POINTS_CAP ? null : 1 },
@@ -674,6 +727,10 @@ export function prestigePointsPreview(state: GameState, content: ContentDB): Pre
     pointsMult,
     fromMult: runTotal - runSubtotal,
     total,
+    hardmode, // claude:2026-12-05T09:16:45+01:00
+    hardmodeMult,
+    fromHardmode: total - beforeHardmode,
+    forcedEarly, // claude:2026-12-05T10:17:08+01:00
   };
 }
 
@@ -856,6 +913,10 @@ export interface PrestigeAscendChoice {
   heirlooms?: PrestigeItemRef[];
   /** Stapel der Vergrabenen Truhe (höchstens `prestigeKeepBankStacks` verschiedene Item-IDs). */
   stash?: ItemId[];
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Modus des NÄCHSTEN Durchgangs (Moduswahl-Bildschirm). Fehlt/ungültig ⇒ der bisherige Modus. */
+  runMode?: RunMode;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Aschegebunden im nächsten Durchgang. Fehlt/kein boolean ⇒ der bisherige Wert. */
+  ashbound?: boolean;
 }
 
 /**
@@ -1069,7 +1130,9 @@ function validateStash(picks: readonly ItemId[], candidates: readonly PrestigeSt
  * Erbstücke → Truhe. Eine fehlende Auswahl (undefined) ist immer gültig (dann gilt die Vorgabe).
  */
 export function prestigeAscendCheck(state: GameState, content: ContentDB, choice?: PrestigeAscendChoice): PrestigeAscendCheck {
-  if (!prestigeUnlock(state, content).ok) return { ok: false, reason: "locked" };
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden (Konzept § 4): im erzwungenen Pfad entfallen die Voraussetzungen (4×99, Kapitel 21); Erbstücke und Truhe
+  // prüft die Funktion wie sonst.
+  if (!prestigeForcedPending(state) && !prestigeUnlock(state, content).ok) return { ok: false, reason: "locked" };
   if (choice?.heirlooms === undefined && choice?.stash === undefined) return { ok: true };
   const ledger = buildLedger(state, content);
   if (choice.heirlooms !== undefined) {
@@ -1134,6 +1197,18 @@ export interface PrestigeAscendPreview {
   summary: PrestigeAscendSummary;
   /** claude:2026-10-30T18:44:00+01:00 — 1.4.2 Bezahlte Rechnung / Ungebrochene Fährte: was davon mitkommt. */
   kept: PrestigeKeptValues;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: ausstehender erzwungener Aschesturz (dann gilt `unlock` nicht), sonst null. */
+  forced: PrestigeForced | null;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Modus und Aschegebunden des laufenden Durchgangs (Vorgabe der Moduswahl). */
+  runMode: RunMode;
+  ashbound: boolean;
+  /**
+   * claude:2026-12-05T10:17:08+01:00 — SAVE 105: erzwungener Sturz vor der Freischaltung (= `points.forcedEarly`): Basis und Gold entfallen, und der Sturz
+   * zählt nicht für „Zeichen der Asche“ und die Narbenbuch-Freischaltung. `ashSignAfter` zeigt den XP-Anteil des nächsten Durchgangs.
+   */
+  forcedEarly: boolean;
+  /** claude:2026-12-05T10:17:08+01:00 — „Zeichen der Asche“ im nächsten Durchgang (prestigeAshSignXp der regulären Stürze danach). */
+  ashSignAfter: number;
 }
 
 /** claude:2026-10-30T18:44:00+01:00 — 1.4.2 (Spec § 3): Werte, die Schutz-Talente über den Aufstieg tragen (Vorschau == `ascend`). */
@@ -1224,7 +1299,27 @@ export function prestigeAscendPreview(state: GameState, content: ContentDB): Pre
       },
     },
     kept,
+    forced: prestigeForcedPending(state), // claude:2026-12-05T09:16:45+01:00
+    runMode: runModeOf(state),
+    ashbound: isAshbound(state),
+    forcedEarly: prestigeForcedEarly(state, content), // claude:2026-12-05T10:17:08+01:00
+    ashSignAfter: prestigeAshSignXp(prestigeRegularCount(state) + (prestigeForcedEarly(state, content) ? 0 : 1)),
   };
+}
+
+/**
+ * claude:2026-12-06T11:27:59+01:00 — 1.5 Spieler-Test, Chef 06.12.: Altar-Vorschau für einen aschegebundenen Durchgang VOR der Freischaltung. Dort ist
+ * ein Tod der einzig mögliche Sturz, und der zahlt ohne Basis- und Gold-Narben (`prestigeForcedEarly`); `prestigeAscendPreview` zeigte bis dahin den
+ * regulären Betrag. Liefert die Vorschau so, wie ein Tod sie JETZT gutschriebe: derselbe Code-Pfad wie der erzwungene Sturz, auf einer flachen Kopie
+ * mit gesetztem `prestige.forced` (der Stand selbst bleibt unberührt). `forced` im Ergebnis bleibt null (es steht noch kein Sturz aus; Ort und
+ * Gegner des Todes sind unbekannt). null, außer: Durchgang aschegebunden, Freischaltung nicht erfüllt (`unlock.ok === false`) und kein
+ * erzwungener Sturz steht schon aus (dann gilt `prestigeAscendPreview` selbst). Rein lesend, deterministisch.
+ */
+export function prestigeAshboundDeathPreview(state: GameState, content: ContentDB): PrestigeAscendPreview | null {
+  if (!isAshbound(state) || prestigeForcedPending(state) !== null) return null;
+  if (prestigeUnlock(state, content).ok) return null;
+  const afterDeath: GameState = { ...state, prestige: { ...state.prestige, forced: { monsterId: null, where: "zone" } } };
+  return { ...prestigeAscendPreview(afterDeath, content), forced: null };
 }
 
 /**
@@ -1316,7 +1411,8 @@ export interface PrestigePointsLine {
 
 /**
  * Zeilenweise Narben-Aufschlüsselung für die Animation. Invariante: Σ lines.points = subtotal,
- * subtotal + fromMult = total, total = Gutschrift von `ascend` (beides aus `prestigePointsPreview`).
+ * subtotal + fromMult + fromHardmode = total (claude:2026-12-05T09:16:45+01:00: Hardmode-Zuschlag, 0 im Normalmodus), total = Gutschrift von `ascend`
+ * (beides aus `prestigePointsPreview`).
  * claude:2026-10-30T18:44:00+01:00 — 1.4.2: `fromMult` stammt nur aus den „je Sturz“-Zeilen (`runSubtotal`), die einmaligen Zeilen tragen keinen Faktor.
  */
 export interface PrestigePointsLedger {
@@ -1333,6 +1429,10 @@ export interface PrestigePointsLedger {
   runSubtotal: number;
   /** claude:2026-10-30T18:44:00+01:00 — 1.4.2: Summe der einmaligen Zeilen (Hauptbuch, ohne Faktor). total = floor(runSubtotal × (1 + mult)) + onceTotal. */
   onceTotal: number;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Hardmode-Faktor (1 im Normalmodus). */
+  hardmodeMult: number;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Zuschlag durch den Hardmode. Invariante: subtotal + fromMult + fromHardmode = total. */
+  fromHardmode: number;
 }
 
 /**
@@ -1398,7 +1498,17 @@ export function prestigePointsLedger(b: PrestigePointsBreakdown): PrestigePoints
     { key: "achievements", amount: b.apOverPaid, points: b.fromAchievements },
     { key: "raidFirst", amount: b.newRaidFirsts.length, points: b.fromRaidFirst },
   ];
-  return { lines, subtotal: b.subtotal, mult: b.pointsMult, fromMult: b.fromMult, total: b.total, runSubtotal: b.runSubtotal, onceTotal: b.onceTotal }; // claude:2026-10-30T18:44:00+01:00 — 1.4.2
+  return {
+    lines,
+    subtotal: b.subtotal,
+    mult: b.pointsMult,
+    fromMult: b.fromMult,
+    total: b.total,
+    runSubtotal: b.runSubtotal, // claude:2026-10-30T18:44:00+01:00 — 1.4.2
+    onceTotal: b.onceTotal,
+    hardmodeMult: b.hardmodeMult, // claude:2026-12-05T09:16:45+01:00 — SAVE 105
+    fromHardmode: b.fromHardmode,
+  };
 }
 
 function buildRunSummary(state: GameState, content: ContentDB, breakdown: PrestigePointsBreakdown): PrestigeRunSummary {
@@ -1456,6 +1566,8 @@ function runTallyOf(s: PrestigeRunSummary): PrestigeRunTally {
 // keine Gegenstände; nie 19 (`last_idol`), 20 (`drazhan`), 21 (Paragon 5) oder Band 2 („Kampf ist fundamental").
 // „Erlebt": jeder Aufstieg verlangt eingelöstes Kapitel 21, und die Chronik ist eine lineare `requires`-Kette;
 // mit `prestige.count ≥ 1` hat der Spielstand also jedes Kapitel ≤ 21 schon einmal abgeschlossen.
+// claude:2026-12-05T09:16:45+01:00 — Ausnahme seit SAVE 105: der erzwungene Aschesturz (Aschegebunden) verlangt Kapitel 21 nicht; `prestigeRecallMaxChapter`
+// begrenzt die Erinnerung darum auf das höchste wirklich erlebte Kapitel.
 
 /**
  * Stabile Fehlschlag-Codes der Erinnerung (UI: `t("prestige.recall." + code)`):
@@ -1481,9 +1593,32 @@ function recallableQuest(content: ContentDB, questId: string): QuestDef | null {
   return quest;
 }
 
+/**
+ * claude:2026-12-05T09:16:45+01:00 — SAVE 105 (Aschegebunden): höchstes Kapitel, das der Spielstand in einem früheren Durchgang wirklich erlebt hat. Ein regulärer
+ * Aschesturz verlangt Kapitel 21 (also alles bis PRESTIGE_RECALL_MAX_CHAPTER); ein erzwungener Sturz (`endedByDeath`) kann früher
+ * liegen und zählt nur bis zu seinem höchsten eingelösten Kapitel (`tally.chronicleChapter`, ohne Bilanz 0). So bleibt die Regel
+ * „nur erlebte Kapitel“ auch nach einem frühen Tod wahr. Ohne erzwungene Stürze unverändert.
+ */
+export function prestigeRecallMaxChapter(state: GameState): number {
+  let max = 0;
+  for (const r of state.prestige?.history ?? []) {
+    const reached = r.endedByDeath ? Math.max(0, Math.floor(r.tally?.chronicleChapter ?? 0)) : PRESTIGE_RECALL_MAX_CHAPTER;
+    if (reached > max) max = reached;
+    if (max >= PRESTIGE_RECALL_MAX_CHAPTER) return PRESTIGE_RECALL_MAX_CHAPTER;
+  }
+  // Ältere Stände: Aufstiege ohne Historien-Eintrag (gedeckelte Historie) waren regulär.
+  if ((state.prestige?.count ?? 0) > (state.prestige?.history?.length ?? 0)) return PRESTIGE_RECALL_MAX_CHAPTER;
+  return max;
+}
+
 /** Hat der Spielstand die Erinnerung (Knoten gekauft UND mindestens ein Aufstieg)? */
 export function prestigeRecallAvailable(state: GameState, content: ContentDB): boolean {
-  return (state.prestige?.count ?? 0) > 0 && talentEffect(state, content, "prestigeChronicleRecall") > 0;
+  // claude:2026-12-05T09:16:45+01:00 — und mindestens ein erlebtes Kapitel (ein erzwungener Sturz vor Kapitel 1 öffnet nichts).
+  return (
+    (state.prestige?.count ?? 0) > 0 &&
+    talentEffect(state, content, "prestigeChronicleRecall") > 0 &&
+    prestigeRecallMaxChapter(state) >= 1
+  );
 }
 
 /** Prüft die Erinnerung eines Kapitels ohne State-Änderung (Gold = Vorschau der Gutschrift). */
@@ -1491,6 +1626,8 @@ export function prestigeRecallCheck(state: GameState, content: ContentDB, questI
   if (!prestigeRecallAvailable(state, content)) return { ok: false, reason: "no_talent" };
   const quest = recallableQuest(content, questId);
   if (!quest) return { ok: false, reason: "not_recallable" };
+  // claude:2026-12-05T09:16:45+01:00 — SAVE 105: nur Kapitel, die ein früherer Durchgang erlebt hat (erzwungene Stürze, s. prestigeRecallMaxChapter).
+  if ((chronicleChapterNumber(questId) ?? 0) > prestigeRecallMaxChapter(state)) return { ok: false, reason: "not_recallable" };
   if (state.quests.claimed.includes(questId)) return { ok: false, reason: "claimed" };
   if (!questUnlocked(state, quest)) return { ok: false, reason: "locked" };
   return { ok: true, gold: Math.floor(Math.max(0, quest.rewards.gold ?? 0) * PRESTIGE_RECALL_GOLD_MULT) };
@@ -1517,8 +1654,11 @@ export function prestigeRecallChapter(state: GameState, content: ContentDB, ques
  */
 export function prestigeRecallableChapters(state: GameState, content: ContentDB): string[] {
   if (!prestigeRecallAvailable(state, content)) return [];
+  const maxChapter = prestigeRecallMaxChapter(state); // claude:2026-12-05T09:16:45+01:00 — SAVE 105
   const chapters = content.quests
-    .filter((q) => recallableQuest(content, q.id) && !state.quests.claimed.includes(q.id))
+    .filter(
+      (q) => recallableQuest(content, q.id) && !state.quests.claimed.includes(q.id) && (chronicleChapterNumber(q.id) ?? 0) <= maxChapter,
+    )
     .sort((a, b) => (chronicleChapterNumber(a.id) ?? 0) - (chronicleChapterNumber(b.id) ?? 0));
   const reachable = new Set(state.quests.claimed);
   const out: string[] = [];
@@ -1697,7 +1837,17 @@ export function ascend(state: GameState, content: ContentDB, choice?: PrestigeAs
     skills99: preview.skills99,
     activePlayMs: Math.max(0, Math.floor(old.activePlayMs ?? 0)),
     tally: runTallyOf(runSummary), // claude:2026-10-18T19:40:00+02:00 — Welle E1, ohne Echtzeit-Stempel
+    // claude:2026-12-05T09:16:45+01:00 — SAVE 105: Modus, Aschegebunden und „durch Tod beendet“ des beendeten Durchgangs.
+    runMode: runModeOf(old),
+    ashbound: isAshbound(old),
+    endedByDeath: prestigeForcedPending(old) !== null,
   };
+  // claude:2026-12-05T10:17:08+01:00 — SAVE 105: erzwungener Sturz vor der Freischaltung ⇒ Eintrag markiert, Zähler der nicht regulären Stürze +1.
+  if (preview.forcedEarly) record.forcedEarly = true;
+  const forcedEarlyCount = positiveInt(oldPrestige.forcedEarlyCount) + (preview.forcedEarly ? 1 : 0);
+  // claude:2026-12-05T09:16:45+01:00 — SAVE 105: Moduswahl für den nächsten Durchgang (fehlt/ungültig ⇒ bisheriger Wert); der erzwungene Sturz ist erledigt.
+  const nextRunMode: RunMode = choice?.runMode !== undefined && RUN_MODES.includes(choice.runMode) ? choice.runMode : runModeOf(old);
+  const nextAshbound = typeof choice?.ashbound === "boolean" ? choice.ashbound : isAshbound(old);
   next.prestige = {
     count: oldPrestige.count + 1,
     points: oldPrestige.points + preview.total,
@@ -1709,6 +1859,9 @@ export function ascend(state: GameState, content: ContentDB, choice?: PrestigeAs
     // claude:2026-10-31T14:58:54+01:00 — SAVE 102: der Rückgabe-Beleg bleibt unverändert (auch ein noch unbestätigter Hinweis; die
     // zurückgegebenen Narben stecken ohnehin im Guthaben, das der Sturz fortschreibt).
     respec142: oldPrestige.respec142 ?? null,
+    runMode: nextRunMode, // claude:2026-12-05T09:16:45+01:00 — SAVE 105, kein `forced` im Neustand
+    ashbound: nextAshbound,
+    ...(forcedEarlyCount > 0 ? { forcedEarlyCount } : {}), // claude:2026-12-05T10:17:08+01:00 — nur gespeichert, wenn > 0
   };
 
   // Abgeleitete Werte nach dem Kopieren neu (Begleiter, Talente, Meisterschaft können maxHp & Co. heben).

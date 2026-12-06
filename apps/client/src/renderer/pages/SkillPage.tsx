@@ -10,6 +10,7 @@ import {
   enqueueActionAtFront,
   hasActionDropSeen,
   isRecipePinned,
+  isStorageItem, // claude:2026-12-05T08:30:26+01:00 — 1.5 P1c: Zähler-Aufschlüsselung (Bank oder Lager)
   itemCount,
   levelFromXp,
   masteryLevel,
@@ -21,6 +22,7 @@ import {
   secondPet,
   setActiveAction,
   setThievingRisk,
+  stockCount, // claude:2026-12-05T08:30:26+01:00 — 1.5 P1c: Inventar + Bank/Lager, dieselbe Zählung wie die Handwerks-Entnahme
   togglePinnedRecipe,
   nextRecipeUnlock,
   MAX_PINNED_RECIPES,
@@ -41,7 +43,7 @@ import { openQueueAmountModal } from "../components/QueueAmountModal";
 import { effectiveActionXpGain } from "../util/queueLevels";
 import { ItemChip } from "../components/ItemChip";
 import { useItemTooltip } from "../components/ItemTooltip";
-import { formatCompactK, formatGain, formatPct1, formatSeconds1 } from "../util/format";
+import { formatCompactK, formatGain, formatNum, formatPct1, formatSeconds1 } from "../util/format";
 import { CampBoostNote } from "../components/CampBoostNote";
 import { computeActionRate, type ActionRate } from "../util/actionRate";
 import { masteryRankTier } from "../util/masteryRank";
@@ -676,6 +678,11 @@ export function SkillPage({ skillId }: { skillId: SkillId }): JSX.Element {
     const matProjection = (action.inputs ?? [])
       .map((i) => `${i.itemId}:${fmtProjected(projection.materials.get(i.itemId) ?? 0)}`)
       .join("|");
+    // claude:2026-12-05T08:30:26+01:00 — 1.5 P1c: Zähler oben links = Inventar + Bank/Lager (`stockCount`, wie das Handwerk zieht: erst Inventar, dann Bank inkl. Materiallager).
+    // Als Primitiv-Props (nicht im Kartenrumpf gelesen), damit memo() die Karte bei Bestandsänderung neu zeichnet und sonst überspringt.
+    const outId = rate.primaryItemPerHour?.itemId;
+    const ownInv = outId ? itemCount(state.inventory, outId) : 0;
+    const ownStock = outId ? stockCount(state, outId) : 0;
     return (
       <ActionCard
         key={action.id}
@@ -696,6 +703,8 @@ export function SkillPage({ skillId }: { skillId: SkillId }): JSX.Element {
         craftable={craftable}
         projectedRuns={projectedRuns}
         matProjection={matProjection}
+        ownInv={ownInv}
+        ownStock={ownStock}
         pinned={isRecipePinned(state, action.id)} // claude:2026-10-31T11:59:22+01:00 — Primitiv-Prop, damit memo() den Stern-Wechsel sieht
       />
     );
@@ -730,6 +739,9 @@ interface ActionCardProps {
   projectedRuns: number;
   /** Je Input der projizierte Bestand, "itemId:qty|itemId:inf" — Primitiv-Prop fürs memo(). */
   matProjection: string;
+  /** claude:2026-12-05T08:30:26+01:00 — 1.5 P1c: Bestand des Ausgabe-Items im Inventar bzw. gesamt (Inventar + Bank/Lager). */
+  ownInv: number;
+  ownStock: number;
   /** claude:2026-10-31T11:59:22+01:00 — Rezept angepinnt (`state.pinnedRecipes`, SAVE 101)? Nur für Rezepte (Aktionen mit Zutaten) relevant. */
   pinned: boolean;
 }
@@ -764,6 +776,8 @@ const ActionCard = memo(function ActionCard({
   craftable,
   projectedRuns,
   matProjection,
+  ownInv,
+  ownStock,
   pinned,
 }: ActionCardProps): JSX.Element {
   const tooltip = useItemTooltip();
@@ -1099,15 +1113,25 @@ const ActionCard = memo(function ActionCard({
             )}
           </div>
         )}
-        {/* Inventar-Zähler oben links: wie oft man das Output-Item schon besitzt */}
-        {out && (
-          <span
+        {/* Zähler oben links: wie oft man das Output-Item schon besitzt. claude:2026-12-05T08:30:26+01:00 — 1.5 P1c: Inventar + Bank/Lager (die Rohstoffe liegen
+            meist im Materiallager), Tooltip mit Aufschlüsselung. */}
+        {out && outItem && (
+          <HoverTip
             className="skillcard-invcount"
-            title={outItem ? t("skill.invCountTitle").replace("{item}", tr(outItem.name)).replace("{n}", String(itemCount(state.inventory, out.itemId))) : undefined} /* claude:2026-10-25T10:49:00+01:00 — war fest deutsch */
+            focusable={false}
+            content={
+              <>
+                <span className="ct-tip-title">{t("skill.stock.title").replace("{item}", tr(outItem.name)).replace("{n}", formatNum(ownStock))}</span>
+                <span className="ct-tip-desc">
+                  {`${t("char.inventory")} ${formatNum(ownInv)} · ${t(isStorageItem(content, out.itemId) ? "nav.storage" : "nav.bank")} ${formatNum(ownStock - ownInv)}`}
+                </span>
+                {isCraft && <span className="ct-tip-desc">{t("skill.stock.hint")}</span>}{/* claude:2026-12-05T11:47:15+01:00 — Rezept-Hinweis nur bei Aktionen mit Zutaten (Sammeln hat keine) */}
+              </>
+            }
           >
             {INV_ICON_URL ? <img loading="lazy" decoding="async" src={INV_ICON_URL} alt="" className="skillcard-invcount-icon" /> : "📦"}
-            {" "}{itemCount(state.inventory, out.itemId)}×
-          </span>
+            {" "}{ownStock < 10000 ? formatNum(ownStock) : formatCompactK(ownStock)}×
+          </HoverTip>
         )}
         <div className="skillcard-topright">
           {/* claude:2026-10-31T11:59:22+01:00 — Rezepte anpinnen (1.4.2, Chef-Auftrag): Stern nur an Rezepten (Aktionen mit Zutaten), links neben
@@ -1563,34 +1587,14 @@ function LootChip({
   const state = useGameState();
   const { t, tr } = useI18n();
   const tooltip = useItemTooltip();
+  // claude:2026-12-05T08:43:08+01:00 — 1.5 (P3, E4): Sammel-Beute ist vorab vollständig lesbar; `seen` (Sammelfortschritt, hasActionDropSeen) färbt nur noch gedämpft.
   const seen = neverMask || hasActionDropSeen(state, actionId, roll.itemId);
-  if (!seen) {
-    // Task #248: schwarze Silhouette des echten Items statt „???"-Text (brightness(0) auf
-    // getItemImage, gleiche Größe wie der entdeckte ItemChip). Nicht klickbar, kein Tooltip.
-    // Fallback auf „???" nur wenn kein Bild existiert.
-    const mysteryImg = getItemImage(roll.itemId);
-    return (
-      <span className="skillcard-drop undiscovered" title={t("skill.undiscovered")}>
-        {mysteryImg ? (
-          <img
-            loading="lazy"
-            decoding="async"
-            src={mysteryImg}
-            alt=""
-            className="item-chip-img skillcard-drop-silhouette pixelart"
-          />
-        ) : (
-          "???"
-        )}
-      </span>
-    );
-  }
   const item = content.items[roll.itemId];
   // Chef: der GANZE Chip (Icon + % + Name) ist klickbar → pinnt den Item-Tooltip. Vorher war nur das Icon klickbar.
   return (
     <span
-      className="skillcard-drop clickable"
-      title={item ? tr(item.name) : roll.itemId}
+      className={`skillcard-drop clickable${seen ? "" : " is-unfound"}`}
+      title={`${item ? tr(item.name) : roll.itemId}${seen ? "" : ` · ${t("drops.notFound.tip")}`}`}
       onClick={(e) => {
         e.stopPropagation();
         tooltip.pin(roll.itemId, e.clientX, e.clientY, []);

@@ -1,7 +1,8 @@
 import { EstateBanner } from "../components/EstateBanner"; // claude:2026-10-23T19:50:00+02:00 — 1.4.0 LA
 import { useEffect, useState } from "react";
 import { content } from "@hearthforge/content";
-import { isZoneUnlocked, levelFromXp, xpForLevel } from "@hearthforge/engine";
+import { isZoneUnlocked, levelFromXp, xpForLevel } from "@hearthforge/engine"; 
+import { prestigeRegularCount } from "@hearthforge/shared"; // claude:2026-12-05T11:38:55+01:00 — Narbenbuch hängt an regulären Stürzen
 import {
   BAIT_ITEM_ID,
   DUNGEON_VARIANT_PREFIX,
@@ -1301,7 +1302,7 @@ function HuntBook({ zones }: { zones: HuntZoneDef[] }): JSX.Element {
 
 /** claude:2026-10-30T19:31:00+01:00 — Talent-Plätze zeigen wir erst, wenn das Narbenbuch erreichbar ist (Aschesturz gemacht oder Rang vorhanden). */
 function trapSlotsShownOf(state: GameState, unlockedSlots: number): number {
-  return unlockedSlots > HUNT_TRAP_SLOTS || (state.prestige?.count ?? 0) > 0 ? HUNT_TRAP_SLOTS_TOTAL : HUNT_TRAP_SLOTS;
+  return unlockedSlots > HUNT_TRAP_SLOTS || prestigeRegularCount(state) > 0 ? HUNT_TRAP_SLOTS_TOTAL : HUNT_TRAP_SLOTS;
 }
 
 export function HuntingPage({ onNavigate }: { onNavigate: (id: string) => void }): JSX.Element {

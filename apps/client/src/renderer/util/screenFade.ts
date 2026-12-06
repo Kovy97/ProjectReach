@@ -63,7 +63,15 @@ export async function runWithScreenFade(
   notify();
   await wait(holdMs);
 
-  await duringBlack();
+  // claude:2026-12-05T15:20:00+01:00 — Wirft `duringBlack`, muss die Blende trotzdem aufhellen (sonst bleibt der Bildschirm schwarz/aschgrau stehen).
+  let failure: unknown = null;
+  let failed = false;
+  try {
+    await duringBlack();
+  } catch (err) {
+    failed = true;
+    failure = err;
+  }
 
   // Ein kurzer Frame, damit der neue Screen (MainLayout/CharacterCreation) bereits gemountet ist,
   // BEVOR die Schwarzblende wieder aufhellt — sonst sähe man einen unfertigen ersten Frame.
@@ -74,4 +82,5 @@ export async function runWithScreenFade(
   // Ton erst nach dem Ausblenden zurücksetzen, sonst springt die Farbe mitten im Auslaufen.
   const resetAfter = tone === "ash" ? 1000 : 0;
   if (resetAfter > 0) window.setTimeout(() => { tone = "black"; }, resetAfter);
+  if (failed) throw failure;
 }

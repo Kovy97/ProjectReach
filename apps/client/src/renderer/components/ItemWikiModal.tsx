@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { content } from "@hearthforge/content";
-import { computeStats, isZoneUnlocked, spellFocusMult } from "@hearthforge/engine";
+import { computeStats, hardmodeDropChance, isZoneUnlocked, spellFocusMult } from "@hearthforge/engine";
 import type { GameState, ItemDef, ItemInstance, LocalizedString } from "@hearthforge/shared";
 import { EQUIP_SLOT_LABELS, getItemRarity, instanceDisplayName, RARITY_LABEL } from "@hearthforge/shared";
 import { CitadelTip, useCitadelTip } from "./CitadelTip";
-import { useGameState, useGameStateMaybe } from "../game/GameContext";
+import { useGameState, useGameStateMaybe, useGetGameState } from "../game/GameContext";
 import { useI18n } from "../i18n";
 import { getItemImage, rarityClass } from "../items";
 import { getSidebarIcon } from "../sidebarIcons";
@@ -49,7 +49,7 @@ function WikiSkillIcon({ skillId }: { skillId: string }): JSX.Element {
  * immer % sein"). Delegiert an `formatDropPct` (gleiche Quelle wie Karte/Bestiarium). Die „—"-
  * Sonderrolle für eine echte 0 bleibt lokal (Content-Bug-Signal, kein Fall für die geteilte Funktion).
  */
-function pct(chance: number): string {
+function pctBase(chance: number): string {
   if (chance <= 0) return "—"; // echte 0 wäre ein Content-Bug; ehrlich als „—" statt „0%"
   return formatDropPct(chance);
 }
@@ -244,7 +244,14 @@ interface SourceMeta {
  * Unterzeile (Ort/Skill/Laden) und Chance"). Reine Text-/JSX-Ableitung, kein Hook — darf aus jeder
  * Komponente heraus aufgerufen werden.
  */
-function sourceMeta(entry: DisplaySource, t: (k: string) => string, tr: (v: LocalizedString) => string): SourceMeta {
+function sourceMeta(
+  entry: DisplaySource,
+  t: (k: string) => string,
+  tr: (v: LocalizedString) => string,
+  // claude:2026-12-05T15:25:00+01:00 — Hardmode (1.5): Beute-Chancen aus Kampf-Quellen im aktuellen Modus (Engine `hardmodeDropChance`); ohne State unverändert.
+  state: GameState | null = null,
+): SourceMeta {
+  const pct = (c: number): string => pctBase(state ? hardmodeDropChance(state, c) : c);
   switch (entry.kind) {
     case "monsterGroup": {
       const name = tr(entry.name);
@@ -259,7 +266,7 @@ function sourceMeta(entry: DisplaySource, t: (k: string) => string, tr: (v: Loca
     }
     case "action": {
       const skill = content.skills[entry.skillId];
-      return { name: tr(entry.name), subline: skill ? tr(skill.name) : entry.skillId, value: <>{pct(entry.chance)}</> };
+      return { name: tr(entry.name), subline: skill ? tr(skill.name) : entry.skillId, value: <>{pctBase(entry.chance)}</> };
     }
     case "dungeon":
       return { name: tr(entry.name), subline: t("itemwiki.sourceKind.dungeon"), value: <>{pct(entry.chance)}</> };
@@ -368,7 +375,7 @@ function SourceRowItem({
 }): JSX.Element {
   const { t, tr } = useI18n();
   const { tip, open, close } = useCitadelTip<true>();
-  const meta = sourceMeta(entry, t, tr);
+  const meta = sourceMeta(entry, t, tr, state);
   // Saatgut-Herkunft (Chef-Auftrag 29.08.2026): nur bei Anbau-Quellen berechnet, sonst leer.
   const seedSources = entry.kind === "crop" ? rankSeedSources(entry.seedItemId).slice(0, 2) : [];
   const monster = entry.kind === "monsterGroup" ? content.monsters[entry.primaryMonsterId] : undefined;
@@ -426,7 +433,7 @@ function SourceRowItem({
               <span className="iwk-seed-origin-detail">
                 {" — "}
                 {seedSources.map((s, i) => {
-                  const sm = sourceMeta(s, t, tr);
+                  const sm = sourceMeta(s, t, tr, state);
                   return (
                     <span className="iwk-seed-origin-item" key={i}>
                       {i > 0 && " · "}
@@ -609,6 +616,7 @@ export function closeItemWikiModal(): void {
  */
 export function ItemWikiModalOverlay(): JSX.Element | null {
   const payload = useSyncExternalStore(store.subscribe, store.get);
+  const getState = useGetGameState();
   const { t, tr, locale } = useI18n();
   const item = payload ? content.items[payload.itemId] : undefined;
 
@@ -673,7 +681,7 @@ export function ItemWikiModalOverlay(): JSX.Element | null {
 
   // ── Fußband-Inhalt: ausgewählte Quelle + ausgewählte Verwendung (Chef-Auftrag "02 Forge Flow") ──
   const selectedSource = sources.length > 0 ? sources[clampedSrcIdx]! : null;
-  const selectedSourceMeta = selectedSource ? sourceMeta(selectedSource, t, tr) : null;
+  const selectedSourceMeta = selectedSource ? sourceMeta(selectedSource, t, tr, getState()) : null;
   const selectedUse = usesMeta.length > 0 ? usesMeta[clampedUseIdx]! : null;
   let selectedUseName = "";
   let selectedUseSubline = "";

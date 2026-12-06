@@ -64,7 +64,10 @@ describe("SAVE 99: Migration < 99 (echtes v98-Fixture)", () => {
     for (const t of s.huntTraps.slice(6)) expect(t).toEqual(emptyHuntTrap());
     // Alles Übrige des Prestige-Zustands bleibt (Zählerstand, Guthaben, Historie, Zähler-Anker).
     // claude:2026-10-31T14:58:54+01:00 — SAVE 102: Guthaben = alter Stand + Nachzahlung; der Beleg ist neu.
-    const { paid: _p, runStart, respec142: _b, points, ...rest } = s.prestige;
+    // claude:2026-12-05T09:16:45+01:00 — SAVE 105: Modus/Aschegebunden sind neu (normal/false), der Rest bleibt.
+    const { paid: _p, runStart, respec142: _b, points, runMode, ashbound, ...rest } = s.prestige;
+    expect(runMode).toBe("normal");
+    expect(ashbound).toBe(false);
     const { runStart: rawRun, points: rawPoints, ...rawRest } = raw.state.prestige as unknown as Record<string, unknown> & { runStart: Record<string, unknown>; points: number };
     expect(rest).toEqual(rawRest);
     expect(points).toBe(rawPoints + 28);

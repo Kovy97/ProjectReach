@@ -1,0 +1,66 @@
+=== TITEL ===
+Grim Reach 1.5 - Ashbound
+
+=== TEXT (BBCode) ===
+[p]Hunters,[/p][p]1.5 brings the feature many of you asked for in one form or another: a real challenge. Hard Mode makes every enemy tougher, gives them dangerous traits and pays you back with better loot, and Ashbound makes every death count. We also rebuilt how companions deal damage, rebalanced the endgame around that, and worked through a long list of your reports.[/p][hr][/hr][p]
+[/p][h1]Hard Mode[/h1][p]
+[/p][list][*][p][b]Choose your road.[/b] When you create a character, and after every Cinderfall, you now choose the mode of your next run: [b]Normal[/b] or [b]Hard Mode[/b]. You can switch with every Cinderfall. Existing characters continue in Normal mode, and nothing changes for them.
+[/p][/*][*][p][b]Stronger enemies.[/b] In Hard Mode, enemies have 60% more life, deal 35% more damage and hit 15% more accurately. This applies everywhere: zones, elites, Slayer tasks, dungeons, raids and the Paragon Tower. Raids scale more gently, with 40% more life and 25% more damage.
+[/p][/*][*][p][b]Enemy traits.[/b] About 35% of ordinary enemies carry a trait, and elites, dungeon bosses and raid bosses always do. There are 11 traits: [b]Vampiric, Regenerating, Armored, Swift, Frenzied, Crushing, Burning, Venomous, Frosty, Veiled[/b] and [b]Unyielding[/b]. Hover over a trait in combat to see exactly what it does. Traits are combined so that no enemy becomes unbeatable.
+[/p][/*][*][p][b]Better rewards.[/b] Rare drops with a base chance of 5% or less drop 50% more often. The loot lists show the higher chance in orange. A Cinderfall at the end of a Hard Mode run pays 25% more Scars. XP and gold stay the same.
+[/p][/*][*][p][b]Ashbound (optional).[/b] Want even more at stake? Tick [b]Ashbound[/b] when you choose your mode, in Normal or Hard Mode. Every death then ends your run and forces a Cinderfall with your current progress, followed by the choice of your next mode. Nothing beyond what a Cinderfall normally takes is lost. Before the Shard Altar's requirements are met, an early forced Cinderfall pays Scars only for real progress, without the base and gold Scars, so dying on purpose does not pay. The game warns you before risky steps like raids, the Paragon Tower and automatic tower climbing. Ashbound is meant for experienced players, and the box starts unticked every time you choose, so you always decide anew.
+[/p][/*][*][p]Your current mode is shown on the character sheet and in the top bar, and your Cinderfall history remembers the mode of every run. In Hard Mode, dungeon cards remind you that enemies are much stronger than the recommended level.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Companions Reworked[/h1][p]
+Companions were meant to support you, not to carry you. Their abilities dealt a share of the enemy's health, which let them do far more damage than you in long fights, in raids and in the Paragon Tower. That changes now.
+[/p][list][*][p][b]Companion damage now grows with yours.[/b] Every damaging ability deals a multiple of your average hit. Better gear makes your companion stronger too. On average a companion now adds about a fifth of your total damage.
+[/p][/*][*][p][b]Every ability has its own character.[/b] Enemy armor now reduces companion hits, except for piercing abilities, which ignore it. Critical abilities strike with your own critical hit. The ability text shows the current damage based on your stats, and the combat log shows the damage each ability dealt.
+[/p][/*][*][p][b]Fairer interactions.[/b] Companion poison has its own stacks and no longer feeds your gear's plague effects. Damage bonuses you already carry no longer count twice on companion damage over time. Charnel still heals you for the same amount as before.
+[/p][/*][*][p][b]Free respec.[/b] Every existing character receives one free respec each for the [b]Book of Scars[/b] and the [b]Slayer's Book[/b]. Every point comes back and you spend it anew, or you keep your ranks. A notice at the Shard Altar explains the change.
+[/p][/*][/list][p]
+[/p][h2]What this means for the endgame[/h2][p]
+[/p][list][*][p][b]Paragon Tower:[/b] companions no longer carry runs into the hundreds of floors. Strong builds now reach roughly floors 30 to 40. If you climbed far higher, we know this stings. Those floors came from companions that were much stronger than intended, so the tower's rewards now move down to where the climb ends:
+[/p][/*][*][p][b]Tower Scars:[/b] 1 Scar for every 4 floors instead of every 10, so the full 10 Scars now come at floor 40.
+[/p][/*][*][p][b]Tower chests:[/b] the chest tiers from floors 50 and 100 now start at floors 40 and 50, with the same loot.
+[/p][/*][*][p][b]Achievements:[/b] the achievements for floors 50 and 100 now ask for floors [b]35[/b] and [b]40[/b]. Already unlocked achievements stay unlocked.
+[/p][/*][*][p][b]Record and saved floor:[/b] your tower record stays. If your saved floor is above 40, it moves to floor 30, so you don't walk straight into a fight you cannot win. If you climbed above floor 40, a notice explains everything the first time you enter the tower after the update.
+[/p][/*][*][p][b]Raids:[/b] Mythic Gobkha'raz deals less damage, so all three combat styles can clear it in the intended time without relying on a damage companion.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Impact Damping for Melee and Ranged[/h1][p]
+In the endgame, mages survived fights that melee and ranged damage builds could not, because their ward soaked up the biggest hits. Instead of weakening mages, melee and ranged now get their own protection.
+[/p][list][*][p][b]Impact Damping:[/b] plate and leather now soften heavy hits. The part of an enemy hit above 10% of your maximum health is reduced by 16% for every plate piece and 14% for every leather piece you wear on head, chest, legs, hands and feet, up to 80%.
+[/p][/*][*][p]It does not apply with a magic weapon or with a shield in your off-hand, since shields already block. Mages are unchanged.
+[/p][/*][*][p]Melee and ranged damage builds now survive the hardest dungeons, elites, world bosses, the upper Slayer Tower and the Mythic raid, and every combat style can clear the Heroic raid in Hard Mode. You find your Impact Damping in your combat stats and in armor tooltips.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Stronger Regeneration[/h1][p]
+Regeneration effects healed less over their whole duration than a single fish. They now matter:
+[/p][list][*][p][b]Emberleaf Tonic[/b] 0.2 → 0.5 health per second, [b]Emberroot Tonic[/b] 0.3 → 1, [b]Ironbark Tonic[/b] 0.1 → 0.6 (its bonus to maximum health stays), [b]Panacea Elixir[/b] 0.2 → 3.
+[/p][/*][*][p][b]Starcap Risotto[/b] 1 → 2 health per second, [b]Bloodmend Draught[/b] 6 → 14.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]From Your Reports[/h1][p]
+[/p][list][*][p][b]Status effect tooltips.[/b] Hover over a burn, poison, frost or other effect on an enemy to see its damage per second, the total over its remaining time, stacks and duration.
+[/p][/*][*][p][b]Smokehouse Level III cooks everything.[/b] At Level III the Smokehouse now handles all four cooking groups, including Stews & Feasts and Crops & Baking: 50 recipes instead of 31. Elaborate dishes take longer, so the Smokehouse runs fewer cycles of them per hour. Hover over the output to see the rate.
+[/p][/*][*][p][b]See drops before you farm.[/b] The Bestiary, dungeon previews and skill cards list what can drop, with chances. Green means you can use the item now, red means your level is still too low, and items you have never found are marked.
+[/p][/*][*][p][b]Skill cards count your storage.[/b] The number at the top left now adds up your inventory, bank and storage. Hover over it for the breakdown.
+[/p][/*][*][p][b]Shard Altar from the start.[/b] The Shard Altar is visible from the beginning and always shows how many Scars a Cinderfall would bring right now, even before it is unlocked.
+[/p][/*][*][p][b]The window remembers where you left it.[/b] In windowed mode the game reopens on the same monitor, in the same size and position, and maximized if you left it that way. If that monitor is gone, it opens on your main screen as before.
+[/p][/*][*][p][b]Axes as tools.[/b] Axes asked for Attack even when used for woodcutting. The same level in Woodcutting is now enough to use one as a tool. To fight with it you still need Attack.
+[/p][/*][*][p][b]Companion's Trail hint.[/b] When the trail is full but you are fighting in a different style than the companion needs, the companion page now tells you to switch your style.
+[/p][/*][*][p][b]Missing texts.[/b] A new automatic check catches texts that would show up as raw keys, like the Workshop Crate did, before an update ships.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Fixes[/h1][p]
+[/p][list][*][p]The champion window now sits in the bottom right corner by default and starts collapsed during fights, so it no longer covers "End Fight" or other buttons.
+[/p][/*][*][p]The Battle Record now shows several lines at 1366x768 instead of shrinking to an empty strip.
+[/p][/*][*][p]On monster cards, the tag for enemies you clearly outclass now reads "Easy" instead of "Strong", which sounded like the enemy was the strong one.
+[/p][/*][*][p]Opening a zone now starts at the top instead of halfway down its enemy list.
+[/p][/*][*][p]"Contains task target" and the "Elite" badge no longer overlap on zone cards.
+[/p][/*][*][p]The Smokehouse no longer says all ingredients are available for recipes you have no supplies for.
+[/p][/*][*][p]Fixed numerous smaller issues with layouts at 1366x768, number formatting and text across all languages.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[b]Thank you for every report. Keep them coming.[/b][/p]

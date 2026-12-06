@@ -1,0 +1,66 @@
+=== TITEL ===
+Grim Reach 1.5 - Atado às Cinzas
+
+=== TEXT (BBCode) ===
+[p]Caçadores,[/p][p]a 1.5 traz o recurso que muitos de vocês pediram de uma forma ou de outra: um desafio de verdade. O Modo Difícil deixa cada inimigo mais resistente, dá a ele traços perigosos e recompensa você com um saque melhor, e com Atado às Cinzas cada morte conta. Também refizemos a forma como os companheiros causam dano, rebalanceamos o endgame em torno disso e resolvemos uma longa lista de relatos de vocês.[/p][hr][/hr][p]
+[/p][h1]Modo Difícil[/h1][p]
+[/p][list][*][p][b]Escolha seu caminho.[/b] Ao criar um personagem e depois de cada Queda das Cinzas, agora você escolhe o modo da sua próxima jornada: [b]Normal[/b] ou [b]Modo Difícil[/b]. Você pode trocar a cada Queda das Cinzas. Personagens existentes continuam no modo Normal, e nada muda para eles.
+[/p][/*][*][p][b]Inimigos mais fortes.[/b] No Modo Difícil, os inimigos têm 60% mais vida, causam 35% mais dano e acertam 15% melhor. Isso vale em todo lugar: zonas, elites, tarefas de Slayer, masmorras, raides e a Torre Paragon. Os raides sobem de forma mais suave, com 40% mais vida e 25% mais dano.
+[/p][/*][*][p][b]Traços dos inimigos.[/b] Cerca de 35% dos inimigos comuns têm um traço, e elites, chefes de masmorra e chefes de raide sempre têm. São 11 traços: [b]Vampírico, Regenerativo, Blindado, Veloz, Frenético, Esmagador, Flamejante, Venenoso, Gélido, Velado[/b] e [b]Inabalável[/b]. Passe o mouse sobre um traço em combate para ver exatamente o que ele faz. Os traços são combinados de forma que nenhum inimigo fique imbatível.
+[/p][/*][*][p][b]Recompensas melhores.[/b] Drops raros com chance base de 5% ou menos caem 50% mais vezes. As listas de saque mostram a chance aumentada em laranja. Uma Queda das Cinzas no fim de uma jornada no Modo Difícil rende 25% mais cicatrizes. XP e ouro continuam iguais.
+[/p][/*][*][p][b]Atado às Cinzas (opcional).[/b] Quer arriscar ainda mais? Marque [b]Atado às Cinzas[/b] ao escolher o modo, no Normal ou no Modo Difícil. Aí cada morte encerra a sua jornada e força uma Queda das Cinzas com o seu progresso atual, e em seguida você escolhe o modo da próxima jornada. Você não perde nada além do que uma Queda das Cinzas normalmente leva. Antes de os requisitos do Altar dos Fragmentos serem cumpridos, uma Queda das Cinzas forçada e antecipada só rende cicatrizes pelo progresso real, sem o valor-base nem as cicatrizes de ouro, então morrer de propósito não compensa. O jogo avisa você antes de passos arriscados como raides, a Torre Paragon e a subida automática na torre. Atado às Cinzas é pensado para jogadores experientes, e a caixa começa desmarcada a cada escolha, para você decidir de novo toda vez.
+[/p][/*][*][p]O seu modo atual aparece na ficha de personagem e na barra superior, e o histórico das suas Quedas das Cinzas guarda o modo de cada jornada. No Modo Difícil, os cartões de masmorra lembram você de que os inimigos são bem mais fortes que o nível recomendado.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Companheiros reformulados[/h1][p]
+Os companheiros deviam apoiar você, não carregar você nas costas. As habilidades deles tiravam uma fração da vida do inimigo, o que permitia que causassem muito mais dano do que você em lutas longas, em raides e na Torre Paragon. Isso muda agora.
+[/p][list][*][p][b]O dano dos companheiros agora cresce com o seu.[/b] Cada habilidade de dano causa um múltiplo do seu golpe médio. Equipamento melhor também deixa o seu companheiro mais forte. Em média, um companheiro agora contribui com cerca de um quinto do seu dano total.
+[/p][/*][*][p][b]Cada habilidade tem seu próprio caráter.[/b] A armadura do inimigo agora reduz os golpes dos companheiros, exceto nas habilidades perfurantes, que a ignoram. Habilidades críticas atingem com o seu próprio acerto crítico. O texto da habilidade mostra o dano atual com base nas suas estatísticas, e o registro de combate mostra o dano que cada habilidade causou.
+[/p][/*][*][p][b]Interações mais justas.[/b] O veneno dos companheiros tem seus próprios acúmulos e não alimenta mais os efeitos de praga do seu equipamento. Bônus de dano que você já tem não contam mais em dobro no dano contínuo dos companheiros. Ossário continua curando você na mesma quantidade de antes.
+[/p][/*][*][p][b]Redistribuição gratuita.[/b] Cada personagem existente recebe uma redistribuição gratuita para o [b]Livro das Cicatrizes[/b] e outra para o [b]Livro do Slayer[/b]. Cada ponto volta e você o distribui de novo, ou mantém os seus níveis. Um aviso no Altar dos Fragmentos explica a mudança.
+[/p][/*][/list][p]
+[/p][h2]O que isso significa para o endgame[/h2][p]
+[/p][list][*][p][b]Torre Paragon:[/b] os companheiros não carregam mais as subidas até centenas de andares. Builds fortes agora chegam mais ou menos aos andares 30 a 40. Se você subiu muito mais alto, sabemos que isso dói. Esses andares vieram de companheiros muito mais fortes do que o planejado, então as recompensas da torre agora descem até onde a subida termina:
+[/p][/*][*][p][b]Cicatrizes da torre:[/b] 1 cicatriz a cada 4 andares em vez de a cada 10, então as 10 cicatrizes completas já vêm no andar 40.
+[/p][/*][*][p][b]Baús da torre:[/b] os níveis de baú dos andares 50 e 100 agora começam nos andares 40 e 50, com o mesmo saque.
+[/p][/*][*][p][b]Conquistas:[/b] as conquistas dos andares 50 e 100 agora pedem os andares [b]35[/b] e [b]40[/b]. Conquistas já desbloqueadas continuam desbloqueadas.
+[/p][/*][*][p][b]Recorde e andar salvo:[/b] o seu recorde na torre continua. Se o seu andar salvo estiver acima do 40, ele passa para o andar 30, para você não cair direto numa luta que não dá para vencer. Se você subiu além do andar 40, um aviso explica tudo na primeira vez que você entrar na torre depois da atualização.
+[/p][/*][*][p][b]Raides:[/b] Gobkha'raz no Mítico causa menos dano, então os três estilos de combate conseguem concluir o raide no tempo previsto sem depender de um companheiro de dano.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Amortecimento de impacto para corpo a corpo e à distância[/h1][p]
+No endgame, os magos sobreviviam a lutas que builds de dano corpo a corpo e à distância não aguentavam, porque a guarda deles absorvia os golpes mais fortes. Em vez de enfraquecer os magos, o corpo a corpo e o combate à distância agora ganham a sua própria proteção.
+[/p][list][*][p][b]Amortecimento de impacto:[/b] placa e couro agora amortecem golpes pesados. A parte de um golpe inimigo acima de 10% da sua vida máxima é reduzida em 16% para cada peça de placa e em 14% para cada peça de couro que você usa na cabeça, no peito, nas pernas, nas mãos e nos pés, até 80%.
+[/p][/*][*][p]Ele não vale com uma arma mágica nem com um escudo na mão secundária, porque os escudos já bloqueiam. Nada muda para os magos.
+[/p][/*][*][p]Builds de dano corpo a corpo e à distância agora sobrevivem às masmorras mais difíceis, às elites, aos chefes de mundo, aos andares altos da Torre Slayer e ao raide no Mítico, e todo estilo de combate consegue concluir o raide no Heroico no Modo Difícil. Você encontra o seu Amortecimento de impacto nas suas estatísticas de combate e nos tooltips das armaduras.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Regeneração mais forte[/h1][p]
+Os efeitos de regeneração curavam menos durante toda a sua duração do que um único peixe. Agora eles fazem diferença:
+[/p][list][*][p][b]Tônico de Folha-de-Brasa[/b] 0,2 → 0,5 de vida por segundo, [b]Tônico de Raiz-de-Brasa[/b] 0,3 → 1, [b]Tônico de Casca-de-Ferro[/b] 0,1 → 0,6 (o bônus de vida máxima continua), [b]Elixir Panaceia[/b] 0,2 → 3.
+[/p][/*][*][p][b]Risoto de Cogumelo-Estelar[/b] 1 → 2 de vida por segundo, [b]Beberagem Estanca-Sangue[/b] 6 → 14.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Dos relatos de vocês[/h1][p]
+[/p][list][*][p][b]Tooltips de efeitos de estado.[/b] Passe o mouse sobre uma queimadura, um veneno, um congelamento ou outro efeito num inimigo para ver o dano por segundo, o total no tempo restante, os acúmulos e a duração.
+[/p][/*][*][p][b]O Defumadouro nível III cozinha tudo.[/b] No nível III, o Defumadouro agora processa os quatro grupos de culinária, incluindo Ensopados e Banquetes e Colheitas e Panificação: 50 receitas em vez de 31. Pratos elaborados levam mais tempo, então o Defumadouro faz menos ciclos deles por hora. Passe o mouse sobre a produção para ver o ritmo.
+[/p][/*][*][p][b]Veja os drops antes de farmar.[/b] O bestiário, as prévias de masmorra e as cartas de habilidade mostram o que pode cair, com as chances. Verde significa que você já pode usar o item, vermelho que o seu nível ainda é baixo demais, e itens que você nunca encontrou ficam marcados.
+[/p][/*][*][p][b]As cartas de habilidade contam o seu depósito.[/b] O número no canto superior esquerdo agora soma o seu inventário, o banco e o depósito. Passe o mouse sobre ele para ver a divisão.
+[/p][/*][*][p][b]Altar dos Fragmentos desde o início.[/b] O Altar dos Fragmentos fica visível desde o começo e sempre mostra quantas cicatrizes uma Queda das Cinzas renderia agora, mesmo antes de ser desbloqueado.
+[/p][/*][*][p][b]A janela lembra onde você a deixou.[/b] No modo janela, o jogo abre de novo no mesmo monitor, com o mesmo tamanho e na mesma posição, e maximizado se você o deixou assim. Se esse monitor não existir mais, ele abre na sua tela principal como antes.
+[/p][/*][*][p][b]Machados como ferramentas.[/b] Os machados exigiam Ataque mesmo quando usados para cortar lenha. Agora o mesmo nível em Corte de Lenha basta para usar um como ferramenta. Para lutar com ele, você ainda precisa de Ataque.
+[/p][/*][*][p][b]Dica da trilha de companheiro.[/b] Quando a trilha está cheia, mas você está lutando num estilo diferente do que o companheiro precisa, a página de companheiros agora diz para você trocar de estilo.
+[/p][/*][*][p][b]Textos faltando.[/b] Uma nova verificação automática pega textos que apareceriam como chaves cruas, como aconteceu com a Caixa da Oficina, antes de uma atualização ser lançada.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Correções[/h1][p]
+[/p][list][*][p]A janela do campeão agora fica por padrão no canto inferior direito e começa recolhida durante as lutas, então não cobre mais "Encerrar Luta" nem outros botões.
+[/p][/*][*][p]O registro de combate agora mostra várias linhas em 1366x768 em vez de encolher até virar uma faixa vazia.
+[/p][/*][*][p]Nos cartões de monstro, a etiqueta dos inimigos que você supera com folga agora diz "Fácil".
+[/p][/*][*][p]Abrir uma zona agora começa no topo, e não no meio da lista de inimigos.
+[/p][/*][*][p]"Contém o alvo da tarefa" e o selo "Elite" não se sobrepõem mais nos cartões de zona.
+[/p][/*][*][p]O Defumadouro não diz mais que todos os ingredientes estão disponíveis para receitas sem nenhum estoque.
+[/p][/*][*][p]Muitas correções menores de layout em 1366x768, formatos de número e textos em todos os idiomas.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[b]Obrigado por cada relato. Continuem mandando.[/b][/p]

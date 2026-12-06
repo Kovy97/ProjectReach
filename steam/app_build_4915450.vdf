@@ -1,7 +1,7 @@
 "appbuild"
 {
 	"appid"	"4915450"
-	"desc"	"Grim Reach 1.4.2.2 Hotfix (Rueckkehr aus Taskleiste ohne Bericht, Begleiter-Spur-Nachzahlung SAVE 104, DoT-Anzeige, Kistentexte, Tagesaufgaben, Interface-Groesse)"
+	"desc"	"Grim Reach 1.5 Ashbound (Hardmode + Aschegebunden SAVE 105, Begleiter-Umbau SAVE 106, Turm-Ausgleich SAVE 107, Wuchtdaempfung, Spieler-Feedback)"
 	"buildoutput"	"G:\GameDev\steam\output\"
 	"contentroot"	"G:\GameDev\apps\client\release\win-unpacked\"
 	"setlive"	""

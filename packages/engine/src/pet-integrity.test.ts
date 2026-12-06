@@ -182,30 +182,31 @@ describe("pet integrity: Content-Guards (Skill-Passiv + getriggerte Ability)", (
   // Beispiel-Pets"). Jede Abweichung braucht eine neue Kalibrierung (design/1.3.0-begleiter-werte.md).
   it("1.3.0-Pin: alle 23 Begleiter tragen Fertigkeit, Kampf-Fähigkeit und Rolle laut Werte-Datei", () => {
     type Pin = [PetSkillEffectKind, string | undefined, number, PetAbilityKind, number, number | undefined, string];
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Schadens-Werte sind Koeffizienten × dein Treffer (design/1.5/balance-pets.md §4, P7-Abgleich).
     const PIN: Record<string, Pin> = {
       rotbark: ["bonusFind", "woodcutting", 0.06, "stun", 6000, 900, "control"],
-      cragmaw: ["bonusFind", "mining", 0.05, "burstDamage", 4000, 0.08, "damage"],
-      gillrot: ["tierUp", "fishing", 0.05, "currentHpStrike", 4000, 0.16, "damage"],
-      witherling: ["growSpeed", "farming", 0.06, "delayedDot", 5000, 0.0065, "damage"],
+      cragmaw: ["bonusFind", "mining", 0.05, "burstDamage", 4000, 0.39, "damage"],
+      gillrot: ["tierUp", "fishing", 0.05, "currentHpStrike", 4000, 0.74, "damage"],
+      witherling: ["growSpeed", "farming", 0.06, "delayedDot", 5000, 0.02, "damage"],
       sporewretch: ["tierUp", "foraging", 0.05, "accuracyDownEnemy", 6000, 0.35, "control"],
       gloomrat: ["thievingFinesse", "thieving", 0.04, "stealDrop", 6000, 0.25, "loot"],
-      booted_tomcat: ["huntDoubleRolls", "hunting", 0.05, "crippleStrike", 6000, 0.05, "control"],
-      slagfiend: ["craftSuffixChance", "smithing", 0.05, "emberBrand", 4000, 0.012, "damage"],
+      booted_tomcat: ["huntDoubleRolls", "hunting", 0.05, "crippleStrike", 6000, 0.37, "control"],
+      slagfiend: ["craftSuffixChance", "smithing", 0.05, "emberBrand", 4000, 0.042, "damage"],
       ashgut: ["foodHealBonus", undefined, 0.1, "emergencyHeal", 20000, 0.15, "protection"],
-      quillshrike: ["doubleDrop", "leatherworking", 0.05, "multiHit", 4500, 0.03, "damage"],
+      quillshrike: ["doubleDrop", "leatherworking", 0.05, "multiHit", 4500, 0.15, "damage"],
       flayling: ["prepSpeed", "leatherworking", 0.06, "armorRend", 5000, 0.2, "support"],
       silkweaver: ["refundMaterial", "tailoring", 0.05, "deathSave", 60000, undefined, "protection"],
-      gemwraith: ["tierUp", "jewelcrafting", 0.05, "guaranteedCrit", 4500, 0.09, "damage"],
+      gemwraith: ["tierUp", "jewelcrafting", 0.05, "guaranteedCrit", 4500, 0.28, "damage"],
       glyphmaw: ["bonusRunes", "runecrafting", 0.045, "wardRestore", 5000, 0.04, "support"],
       vellumoth: ["tierUp", "runecrafting", 0.05, "shield", 12000, 0.1, "protection"],
-      hemlock: ["potionPreserve", "herblore", 0.05, "cripplingPoison", 5000, 0.0133, "control"],
-      gorehound: ["lifesteal", undefined, 0.02, "executeBleed", 4500, 0.02, "damage"],
-      carrionwing: ["doubleLoot", undefined, 0.05, "armorPierceHit", 4500, 0.09, "damage"],
+      hemlock: ["potionPreserve", "herblore", 0.05, "cripplingPoison", 5000, 0.1, "control"],
+      gorehound: ["lifesteal", undefined, 0.02, "executeBleed", 4500, 0.065, "damage"],
+      carrionwing: ["doubleLoot", undefined, 0.05, "armorPierceHit", 4500, 0.29, "damage"],
       ironmaw: ["styleDamage", undefined, 0.03, "enemyAttackDelay", 5000, 750, "control"],
       carapace: ["damageReduction", undefined, 0.05, "blockNextEnemyHit", 12000, undefined, "protection"],
-      pyreling: ["spellReserve", undefined, 0.05, "emberDetonate", 6000, 0.035, "damage"],
+      pyreling: ["spellReserve", undefined, 0.05, "emberDetonate", 6000, 0.17, "damage"],
       hoarspite: ["wardCapacityPct", undefined, 0.06, "frostBite", 8000, 500, "control"],
-      charnel: ["killHeal", undefined, 0.03, "lifestealBurst", 5000, 0.035, "protection"],
+      charnel: ["killHeal", undefined, 0.03, "lifestealBurst", 5000, 0.48, "protection"],
     };
     expect(Object.keys(pets).sort()).toEqual(Object.keys(PIN).sort());
     for (const [id, [sKind, sSkill, sValue, aKind, interval, aValue, role]] of Object.entries(PIN)) {
@@ -232,26 +233,29 @@ describe("pet integrity: Content-Guards (Skill-Passiv + getriggerte Ability)", (
     expect(pets.ironmaw!.skillEffect.style).toBe("melee");
     expect(pets.witherling!.combatAbility.status).toBe("poison");
     expect(pets.slagfiend!.combatAbility.durationMs).toBe(5000);
-    expect(pets.pyreling!.combatAbility.burnValue).toBe(0.006);
+    expect(pets.pyreling!.combatAbility.burnValue).toBe(0.029); // claude:2026-12-05T10:49:22+01:00 — 1.5 P7: Koeffizient × H je Sekunde
+    expect(pets.charnel!.combatAbility.healValue).toBe(0.035); // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (E3): Heilung eigenes Feld, Live-Wert
     // Chef 17.10.2026: Chitinpanzer 1/105.000 → 1/80.000.
     expect(pets.carapace!.dropChance).toBeCloseTo(1 / 80000, 12);
   });
 
-  it("1.3.0-Rollen-Bänder (Referenzkampf R der Werte-Datei §0/§1): direkte Schadens-Pets ≈ 1,8–2,2 %/s, Kontroll-Pets 13–17 %", () => {
-    // Schaden: Sofortschaden-Kinds (value × maxHp je Takt) → %/s. Kontrolle: verhinderte Gegner-Angriffe
-    // in R (Gegner-Intervall 3,0 s): stun/delay = ms / Takt; Treffer-Malus linear (≤ value × Fenster/Takt).
+  it("Rollen-Bänder: direkte Schadens-Pets ≈ 0,06–0,10 × dein Treffer je Sekunde (1.5), Kontroll-Pets 13–17 %", () => {
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Schaden = Koeffizient × H je Takt → × H je Sekunde (gemessen ~20 % Anteil am
+    // Gesamtschaden). Krit (gemwraith) rechnet vom Krit-Treffer (~1,4 × H), Durchbohren (carrionwing) ohne Rüstung, beide darum kleiner.
+    // Kontrolle: verhinderte Gegner-Angriffe in R (Gegner-Intervall 3,0 s): stun/delay = ms / Takt; Treffer-Malus linear.
     const ENEMY_INTERVAL_MS = 3000;
     const dmg = (id: string, hits = 1) => {
       const ab = pets[id]!.combatAbility;
       return ((ab.value ?? 0) * hits) / (ab.intervalMs / 1000);
     };
     for (const id of ["cragmaw", "gemwraith", "carrionwing"]) {
-      expect(dmg(id), `${id}: Schadens-Band`).toBeGreaterThanOrEqual(0.018);
-      expect(dmg(id), `${id}: Schadens-Band`).toBeLessThanOrEqual(0.022);
+      expect(dmg(id), `${id}: Schadens-Band`).toBeGreaterThanOrEqual(0.06);
+      expect(dmg(id), `${id}: Schadens-Band`).toBeLessThanOrEqual(0.1);
     }
-    expect(dmg("quillshrike", 3), "quillshrike: Schadens-Band").toBeCloseTo(0.02, 3);
-    // Sog: 16 % der AKTUELLEN LP, Ø-LP 50 % ⇒ Ø 2,0 %/s.
-    expect(dmg("gillrot") * 0.5).toBeCloseTo(0.02, 3);
+    expect(dmg("quillshrike", 3), "quillshrike: Schadens-Band").toBeCloseTo(0.1, 3);
+    // Sog: × aktuelle/max. LP, Ø-LP 50 % ⇒ Ø ≈ 0,09 × H je Sekunde.
+    expect(dmg("gillrot") * 0.5).toBeGreaterThanOrEqual(0.06);
+    expect(dmg("gillrot") * 0.5).toBeLessThanOrEqual(0.1);
     const ctl = (id: string) => (pets[id]!.combatAbility.value ?? 0) / pets[id]!.combatAbility.intervalMs;
     for (const id of ["rotbark", "ironmaw"]) {
       expect(ctl(id), `${id}: Kontroll-Band`).toBeCloseTo(0.15, 3);
@@ -438,9 +442,10 @@ describe("pet Caps (#276 §5.3): Passiv-Budget ≤5 % (Bruch), skillBoost-Sonder
     expect(PET_SKILL_EFFECT_CAP.foodHealBonus).toBe(0.1);
   });
 
-  it("DoT-Ability-Caps tragen die neue %-Semantik (Bruch enemy.maxHp/s, Spec §5.1)", () => {
-    expect(PET_ABILITY_CAP.onHitStatus).toBe(0.04);
-    expect(PET_ABILITY_CAP.delayedDot).toBe(0.04);
+  // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: DoT-Caps sind Koeffizienten × dein Treffer je Sekunde (nicht mehr Bruch der Gegner-LP).
+  it("DoT-Ability-Caps tragen die 1.5-Semantik (Koeffizient × H je Sekunde)", () => {
+    expect(PET_ABILITY_CAP.onHitStatus).toBe(0.02);
+    expect(PET_ABILITY_CAP.delayedDot).toBe(0.02);
   });
 });
 

@@ -1,0 +1,44 @@
+=== DISCORD (EN, #announcements) ===
+**Grim Reach 1.5 - Ashbound is live!**
+
+Hunters,
+
+1.5 is out and brings the real challenge many of you asked for:
+
+- **Hard Mode:** tougher enemies with dangerous traits, and better loot in return. Choose Normal or Hard Mode when you create a character and after every Cinderfall.
+- **Ashbound:** want even more at stake? Tick it, and every death ends your run with a forced Cinderfall.
+- **Companions reworked:** their damage now grows with yours. Every existing character gets one free respec each for the Book of Scars and the Slayer's Book.
+- **Paragon Tower:** without companions carrying runs, strong builds now reach roughly floors 30 to 40. If you climbed far higher, we know this stings, so the rewards move down with it: full tower Scars at floor 40, the top chests from floors 40 and 50, and saved floors above 40 move to floor 30. A notice in the tower explains everything.
+- **Impact Damping:** plate and leather now soften heavy hits, so melee and ranged builds survive the hardest fights.
+- **Smokehouse Level III** now cooks all four groups: 50 recipes instead of 31.
+- **See drops before you farm:** the Bestiary, dungeon previews and skill cards list what can drop, with chances.
+- **The window remembers** its monitor, size and position.
+
+Plus stronger regeneration and plenty of fixes from your reports.
+
+Full patch notes: [EVENT-LINK]
+
+Thank you for every report. Keep them coming!
+
+
+=== DISCORD (DE, deutscher Kanal) ===
+**Grim Reach 1.5 - Aschegebunden ist da!**
+
+Jäger,
+
+1.5 ist erschienen und bringt die echte Herausforderung, die sich viele von euch gewünscht haben:
+
+- **Schwerer Modus:** Zähere Gegner mit gefährlichen Eigenschaften, dafür bessere Beute. Normal oder Schwerer Modus, das wählst du beim Erstellen eines Charakters und nach jedem Aschesturz.
+- **Aschegebunden:** Du willst noch mehr aufs Spiel setzen? Hak es an, und jeder Tod beendet deinen Durchgang mit einem erzwungenen Aschesturz.
+- **Begleiter überarbeitet:** Ihr Schaden wächst jetzt mit deinem. Jeder bestehende Charakter bekommt je eine kostenlose Neuverteilung für das Narbenbuch und den Jägerkodex.
+- **Paragonturm:** Ohne Begleiter, die den Aufstieg tragen, kommen starke Builds jetzt etwa bis Etage 30 bis 40. Wer viel höher war, dem tut das weh, deshalb ziehen die Belohnungen mit: volle Turm-Narben ab Etage 40, die besten Truhen ab Etage 40 und 50, und gespeicherte Etagen über Etage 40 rücken auf Etage 30. Ein Hinweis im Turm erklärt alles.
+- **Wuchtdämpfung:** Platte und Leder federn jetzt schwere Treffer ab, damit Nah- und Fernkampf-Builds die härtesten Kämpfe überstehen.
+- **Räucherhaus Stufe III** kocht jetzt alle vier Gruppen: 50 Rezepte statt 31.
+- **Beute sehen, bevor du farmst:** Bestiarium, Dungeon-Vorschau und Fertigkeitskarten zeigen, was droppen kann, samt Chancen.
+- **Das Fenster merkt sich** Monitor, Größe und Position.
+
+Dazu stärkere Regeneration und viele Fixes aus euren Meldungen.
+
+Alle Patchnotes: [EVENT-LINK]
+
+Danke für jede Meldung. Immer her damit!

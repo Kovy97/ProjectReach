@@ -567,7 +567,8 @@ export const RAID_GOBKHARAZ: RaidDef = {
   scaling: {
     normal: { hpMult: 1, damageMult: 1, levelAdd: 0, defenseMult: 1 },
     heroic: { hpMult: 2.0, damageMult: 1.6, levelAdd: 10, defenseMult: 1.1 },
-    mythic: { hpMult: 2.4, damageMult: 1.7, levelAdd: 20, defenseMult: 1.2 }, // claude:2026-10-25T16:45:00+02:00 — 1,85 → 1,70 (Nachmessung §13 V2: Mythisch-Todesrisiko)
+    mythic: { hpMult: 2.4, damageMult: 1.4, levelAdd: 20, defenseMult: 1.2 }, // claude:2026-12-05T12:17:05+01:00 — 1.5 Rebalancing B1: 1,7 → 1,4 (gemessen, rebalancing-results §3.3)
+   // claude:2026-10-25T16:45:00+02:00 — Vorgänger 1,85 → 1,70 (Nachmessung §13 V2: Mythisch-Todesrisiko)
   },
   reinforcedWave: { index: 3, hpMult: 1.5, damageMult: 1.15 },
   // §4.2 Trash-Beute je Kill (Reliktstaub, Götzeneisen, Götzensplitter, Seelenopal, Onyx, Götzenherz; kein Gold)

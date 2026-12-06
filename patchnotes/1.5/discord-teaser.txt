@@ -1,0 +1,28 @@
+**Grim Reach Devlog: what's cooking for 1.5**
+
+Hey Hunters,
+
+the sale brought a lot of new faces to the Reach, so here is a look behind the scenes at what we are building right now.
+
+**The big one: Hard Mode**
+Many of you have pushed deep into the endgame, and we want to give you a real challenge. So 1.5 brings Hard Mode. You pick Normal or Hard when you create a character, and you get to choose again with every Cinderfall.
+
+In Hard Mode enemies are tougher, and many of them roll special traits: some drain your life with every hit, some heal themselves, some get furious when they are low. Your usual setup won't always cut it. In return, rare drops are more likely, so the risk pays off.
+
+For those who want real stakes there is an optional rule: if you die, your run ends right there with a Cinderfall from your current progress. Nothing beyond that is lost, and you decide how to take on your next run.
+
+**Fixes from your reports**
+We read every message. Here is what made it in so far:
+- Hover a status effect in combat to see its damage and remaining time
+- The Smokehouse at tier III also handles Stews & Feasts and Crops & Baking
+- The game remembers your monitor and window size
+- Skill cards count the materials in your bank and storage
+- Every enemy shows its full drop table, including whether you can use an item
+- The Shard Altar is visible from the start and shows how many Scars a Cinderfall would give you right now
+- Regeneration potions are getting a rework
+- Axes count as tools with your Woodcutting level
+
+**Companions**
+Right now some companions out-damage their owners by a mile, and that is not how it should feel. In 1.5 companion damage scales from your own damage instead of the enemy's health, so they stay a strong partner without carrying the fight. Points in affected talents come back to you for free.
+
+Everything is still in progress, so details may change. Thanks for playing, and keep the reports coming!

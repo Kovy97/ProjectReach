@@ -1,20 +1,25 @@
 import { useState } from "react";
+import { requestSlayerBookTab } from "../util/slayerNav"; // claude:2026-12-05T15:30:00+01:00
 import { content } from "@hearthforge/content";
-import { acknowledgePrestigeRespec, findTalentTree, levelFromXp, prestigeAscendPreview, prestigeRespecPending } from "@hearthforge/engine"; // claude:2026-10-31T14:58:54+01:00 — + Narben-Rückgabe 1.4.2
+import { acknowledgePrestigeRespec, findTalentTree, levelFromXp, prestigeAscendPreview, prestigeAshboundDeathPreview, prestigeRespecPending } from "@hearthforge/engine"; // claude:2026-10-31T14:58:54+01:00 — + Narben-Rückgabe 1.4.2
 import type { PrestigeAscendPreview, PrestigeHeirloomCandidate, PrestigeItemRef, PrestigePointsBreakdown, PrestigePointsSource } from "@hearthforge/engine";
-import { PRESTIGE_RESPEC_RETRO_KEYS, PRESTIGE_SKILL_LEVEL, PRESTIGE_TALENT_TREE_ID, PRESTIGE_UNLOCK_QUEST_ID, prestigeAshSignXp } from "@hearthforge/shared"; // claude:2026-10-31T14:58:54+01:00 — + PRESTIGE_RESPEC_RETRO_KEYS
+import { HARDMODE_SCARS_MULT, PRESTIGE_PARAGON_FLOOR_STEP, PRESTIGE_RESPEC_RETRO_KEYS, PRESTIGE_SKILL_LEVEL, PRESTIGE_TALENT_TREE_ID, PRESTIGE_UNLOCK_QUEST_ID, prestigeAshSignXp, prestigeRegularCount } from "@hearthforge/shared"; // claude:2026-10-31T14:58:54+01:00 — + PRESTIGE_RESPEC_RETRO_KEYS
 import type { GameState, ItemId, PrestigeRespec142 } from "@hearthforge/shared"; // claude:2026-10-31T14:58:54+01:00 — + PrestigeRespec142
 import { useGameControl, useGameState } from "../game/GameContext";
-import type { AscendRunResult } from "../game/GameContext";
 import { useI18n } from "../i18n";
 import { getItemImage, rarityClass } from "../items";
 import { getAltarScene, getBookOfScarsArt, getScarCurrencyArt } from "../prestigeArt";
 import { getSidebarIcon } from "../sidebarIcons"; // claude:2026-11-01T11:42:05+01:00 — Symbole der Quellen-Karten
 import { raidChestArt } from "../raidArt";
 import { formatNum, formatPct1, formatPlaytime } from "../util/format";
-import { runWithScreenFade } from "../util/screenFade";
+import { runAscendWithFade } from "../util/ascendFlow"; // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5)
+import type { RunModeChoice } from "../util/hardmodeView";
+import { RunModeBadge } from "../components/RunModeBadge";
+import { RunModeSelect, runModeLabelKey } from "../components/RunModeSelect";
 import { NpcSpeechBubble } from "../components/NpcGreeting";
 import { TalentTree } from "../components/TalentTree";
+import { PetPatchNotice, RESPEC_VOUCHER_NAV } from "../components/PetPatchNotice"; // claude:2026-12-05T11:37:20+01:00 — 1.5 Begleiter-Umbau (SAVE 106)
+import { RespecVoucherBar } from "../components/RespecVoucherBar"; // claude:2026-12-05T11:37:20+01:00
 import { AshNotch } from "../components/AshNotch";
 import { SectionHead } from "./SlayerPage";
 import "../styles/prestige.css";
@@ -145,6 +150,7 @@ function SourceRow({ src }: { src: PrestigePointsSource }): JSX.Element {
       </div>
       <div className="prestige-src-stand">
         {capHit && <span className="prestige-src-stamp">{t("prestige.src.capHit")}</span>}
+        {src.withheld && <span className="prestige-src-stamp" title={t("hardmode.withheld.tip")}>{t("hardmode.withheld.stamp")}</span>}{/* claude:2026-12-05T11:38:55+01:00 — Hardmode: einbehalten */}
         {once && src.paid !== undefined && src.total !== undefined && (
           <span className="prestige-src-meta">
             {t("prestige.src.paid").replace("{paid}", formatNum(src.paid)).replace("{total}", formatNum(src.total))}
@@ -161,17 +167,17 @@ function SourceRow({ src }: { src: PrestigePointsSource }): JSX.Element {
           </span>
         )}
       </div>
-      <p className="prestige-src-rule">{t(`prestige.src.rule.${src.id}`)}</p>
+      <p className="prestige-src-rule">{t(`prestige.src.rule.${src.id}`).replace("{n}", String(PRESTIGE_PARAGON_FLOOR_STEP))}</p>{/* claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test: Turm-Narbenregel aus der Konstante (Platzhalter {n}); die übrigen Regeln tragen kein {n} */}
     </li>
   );
 }
 
-function SourcesBlock({ points }: { points: PrestigePointsBreakdown }): JSX.Element {
+function SourcesBlock({ points, ashSignAfter }: { points: PrestigePointsBreakdown; ashSignAfter?: number }): JSX.Element {
   const { t } = useI18n();
   const state = useGameState();
   const runSources = points.sources.filter((s) => s.kind === "run");
   const onceSources = points.sources.filter((s) => s.kind === "once");
-  const signPct = prestigeAshSignXp(state.prestige?.count ?? 0);
+  const signPct = prestigeAshSignXp(prestigeRegularCount(state)) // claude:2026-12-05T11:38:55+01:00 — nur reguläre Stürze zählen;
   return (
     <section className="prestige-block prestige-sources">
       <SectionHead title={t("prestige.src.title")} />
@@ -207,6 +213,13 @@ function SourcesBlock({ points }: { points: PrestigePointsBreakdown }): JSX.Elem
           <span className="prestige-row-label">{t("prestige.src.onceTotal")}</span>
           <span className="prestige-row-value">+ {formatNum(points.onceTotal)}</span>
         </div>
+        {/* claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: Hardmode-Narben fehlten in der Aufschlüsselung (54 + 0 → 67). */}
+        {points.fromHardmode > 0 && (
+          <div className="prestige-row">
+            <span className="prestige-row-label">{t("altar.src.hardBonus").replace("{pct}", formatPct1(HARDMODE_SCARS_MULT - 1))}</span> {/* claude:2026-12-06T12:55:31+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Wert steht nur in der Zahlenspalte */}
+            <span className="prestige-row-value">+ {formatNum(points.fromHardmode)}</span>
+          </div>
+        )}
         <div className="prestige-row prestige-row--total">
           <span className="prestige-row-label">{t("prestige.points.total")}</span>
           <span className="prestige-row-value"><ScarGlyph size={18} /> {formatNum(points.total)}</span>
@@ -218,24 +231,21 @@ function SourcesBlock({ points }: { points: PrestigePointsBreakdown }): JSX.Elem
         <span className="prestige-src-name">{t("prestige.src.ash.name")}</span>
         <span className="prestige-src-rule">{t("prestige.src.ash.rule")}</span>
         <span className="prestige-src-ash-now">{t("prestige.src.ash.now").replace("{n}", formatPct1(signPct))}</span>
+        {/* claude:2026-12-05T11:38:55+01:00 — Hardmode: XP-Anteil des Zeichens der Asche im nächsten Durchgang */}
+        {ashSignAfter !== undefined && <span className="prestige-src-ash-now">{t("hardmode.ashSignAfter").replace("{pct}", formatPct1(ashSignAfter))}</span>}
       </div>
     </section>
   );
 }
 
-function AltarTab({ preview }: { preview: PrestigeAscendPreview }): JSX.Element {
-  const state = useGameState();
-  const { ascendRun } = useGameControl();
-  const { t, tr } = useI18n();
-  const c = state.character;
-  const { unlock, points } = preview;
-
+/**
+ * claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): Auswahl der Erbstücke und der Vergrabenen Truhe, aus dem Altar herausgelöst, damit der erzwungene Aschesturz
+ * (components/ForcedAscendScreen.tsx) dieselbe Auswahl und dieselben Karten nutzt. Verhalten unverändert: `null` = Vorgabe der Vorschau, erst die erste Berührung legt fest.
+ */
+export function useAscendCarry(preview: PrestigeAscendPreview) {
   // Auswahl: null = Vorgabe der Vorschau (deterministisch, vorausgewählt); erst die erste Berührung legt sie fest.
   const [heirSel, setHeirSel] = useState<Record<string, number> | null>(null);
   const [stashSel, setStashSel] = useState<ItemId[] | null>(null);
-  const [typed, setTyped] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const candidatesByKey = new Map<string, PrestigeHeirloomCandidate>(
     preview.heirloomCandidates.map((cand) => [heirloomKey(cand), cand] as const),
@@ -268,25 +278,139 @@ function AltarTab({ preview }: { preview: PrestigeAscendPreview }): JSX.Element 
     else if (!stashFull) setStashSel([...stashChosen, itemId]);
   }
 
-  const chapterQuest = content.quests.find((q) => q.id === PRESTIGE_UNLOCK_QUEST_ID);
-  const at99 = skillsAt99(state);
-  const history = state.prestige?.history ?? [];
-  const nameOk = typed.trim() === c.name.trim() && c.name.trim().length > 0;
 
-  async function onAscend(): Promise<void> {
-    if (!nameOk || busy) return;
-    setBusy(true);
-    setError(null);
+  /** Auswahl im Format der Engine (`PrestigeAscendChoice`). */
+  function toChoice(): { heirlooms: PrestigeItemRef[]; stash: ItemId[] } {
     const heirlooms: PrestigeItemRef[] = [];
     for (const cand of preview.heirloomCandidates) {
       const n = heirCounts[heirloomKey(cand)] ?? 0;
       for (let i = 0; i < n; i++) heirlooms.push(cand.instanceId !== undefined ? { itemId: cand.itemId, instanceId: cand.instanceId } : { itemId: cand.itemId });
     }
-    let result: AscendRunResult = { ok: false, reason: "busy" };
+    return { heirlooms, stash: stashChosen };
+  }
+
+  return { heirCounts, heirTotal, heirFull, stashChosen, stashFull, changeHeirloom, toggleStash, toChoice };
+}
+export type AscendCarry = ReturnType<typeof useAscendCarry>;
+
+/**
+ * claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): Abschnitt „Erbstücke und Vergrabene Truhe“, aus dem Altar herausgelöst (Altar und erzwungener Aschesturz
+ * nutzen ihn gemeinsam). Inhalt und Verhalten unverändert.
+ */
+export function AscendCarrySection({ preview, carry }: { preview: PrestigeAscendPreview; carry: AscendCarry }): JSX.Element {
+  const { t, tr } = useI18n();
+  const { heirCounts, heirTotal, heirFull, stashChosen, stashFull, changeHeirloom, toggleStash } = carry;
+  return (
+    <section className="prestige-block">
+      <SectionHead title={t("prestige.carry.title")} />
+      <p className="muted prestige-note">{t("prestige.carry.intro")}</p>
+
+      <h4 className="prestige-sub-title">
+        {t("prestige.carry.heirloom").replace("{n}", String(heirTotal)).replace("{max}", String(preview.heirloomSlots))}
+      </h4>
+      {preview.heirloomSlots === 0 ? (
+        <p className="muted prestige-note">{t("prestige.carry.noSlots")}</p>
+      ) : preview.heirloomCandidates.length === 0 ? (
+        <p className="muted prestige-note">{t("prestige.carry.heirloomEmpty")}</p>
+      ) : (
+        <>
+          <p className="muted prestige-note">{t("prestige.carry.heirloomHint")}</p>
+          <div className="prestige-picks">
+            {preview.heirloomCandidates.map((cand) => {
+              const key = heirloomKey(cand);
+              const n = heirCounts[key] ?? 0;
+              const item = content.items[cand.itemId];
+              const where = t(`prestige.loc.${cand.location}`);
+              const name = item ? tr(item.name) : cand.itemId;
+              return (
+                <div key={key} className="prestige-pick-wrap">
+                  <PickCard
+                    itemId={cand.itemId}
+                    label={cand.instanceId !== undefined ? `${name} ✦` : name}
+                    sub={`${t("prestige.carry.requirement").replace("{n}", String(cand.requirement))} · ${where}`}
+                    selected={n > 0}
+                    disabled={heirFull}
+                    onClick={() => changeHeirloom(key, n > 0 && cand.count === 1 ? -1 : n > 0 ? -n : 1)}
+                  />
+                  {cand.count > 1 && (
+                    <span className="prestige-stepper">
+                      <button type="button" className="shop-citadel-btn shop-citadel-btn--sm" disabled={n <= 0} onClick={() => changeHeirloom(key, -1)} aria-label={t("prestige.carry.less")}>−</button>
+                      <span className="prestige-stepper-n">{n} / {cand.count}</span>
+                      <button type="button" className="shop-citadel-btn shop-citadel-btn--sm" disabled={n >= cand.count || heirFull} onClick={() => changeHeirloom(key, 1)} aria-label={t("prestige.carry.more")}>+</button>
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      <h4 className="prestige-sub-title">
+        {t("prestige.carry.stash").replace("{n}", String(stashChosen.length)).replace("{max}", String(preview.stashSlots))}
+      </h4>
+      {preview.stashSlots === 0 ? (
+        <p className="muted prestige-note">{t("prestige.carry.noSlots")}</p>
+      ) : preview.stashCandidates.length === 0 ? (
+        <p className="muted prestige-note">{t("prestige.carry.stashEmpty")}</p>
+      ) : (
+        <>
+          <p className="muted prestige-note">{t("prestige.carry.stashHint").replace("{cap}", formatNum(preview.stashStackCap))}</p>
+          <div className="prestige-picks prestige-picks--scroll">
+            {preview.stashCandidates.map((cand) => {
+              const item = content.items[cand.itemId];
+              return (
+                <PickCard
+                  key={cand.itemId}
+                  itemId={cand.itemId}
+                  label={item ? tr(item.name) : cand.itemId}
+                  sub={t("prestige.carry.stashQty").replace("{keep}", formatNum(cand.keep)).replace("{owned}", formatNum(cand.owned))}
+                  selected={stashChosen.includes(cand.itemId)}
+                  disabled={stashFull}
+                  onClick={() => toggleStash(cand.itemId)}
+                />
+              );
+            })}
+          </div>
+        </>
+      )}
+    </section>
+
+  );
+}
+
+function AltarTab({ preview }: { preview: PrestigeAscendPreview }): JSX.Element {
+  const state = useGameState();
+  const { ascendRun } = useGameControl();
+  const { t, tr } = useI18n();
+  const c = state.character;
+  // claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: Aschegebunden vor dem Erwachen des Altars: Vorschau zeigt, was ein Tod WIRKLICH zahlt (nur Fortschritts-Narben).
+  const ashDeath = prestigeAshboundDeathPreview(state, content);
+  const { unlock } = preview;
+  const points = (ashDeath ?? preview).points;
+
+  const carry = useAscendCarry(preview);
+  const { heirCounts, heirTotal, stashChosen } = carry;
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const chapterQuest = content.quests.find((q) => q.id === PRESTIGE_UNLOCK_QUEST_ID);
+  const at99 = skillsAt99(state);
+  const history = state.prestige?.history ?? [];
+  const nameOk = typed.trim() === c.name.trim() && c.name.trim().length > 0;
+
+  // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): der Knopf „In die Asche gehen“ öffnet erst die Moduswahl (Vollbild); deren Bestätigung steigt auf.
+  const [modeOpen, setModeOpen] = useState(false);
+  const currentChoice: RunModeChoice = { runMode: preview.runMode, ashbound: false }; // claude:2026-12-06T11:25:44+01:00 — Chef 06.12.: Aschegebunden-Haken nie vorbelegt
+
+  async function onAscend(choice: RunModeChoice): Promise<void> {
+    if (!nameOk || busy) return;
+    setBusy(true);
+    setError(null);
+    const { heirlooms, stash } = carry.toChoice();
     // Asche-Überblendung: schwarz/aschgrau, währenddessen läuft der ganze Ablauf (Speichern, Sicherung, Aufstieg).
-    await runWithScreenFade(async () => {
-      result = await ascendRun({ heirlooms, stash: stashChosen });
-    }, { tone: "ash" });
+    const result = await runAscendWithFade(ascendRun, { heirlooms, stash, runMode: choice.runMode, ashbound: choice.ashbound });
     if (!result.ok) {
       setBusy(false);
       setError(t(`prestige.reason.${result.reason}`));
@@ -328,85 +452,12 @@ function AltarTab({ preview }: { preview: PrestigeAscendPreview }): JSX.Element 
       </section>
 
       {/* ── Narbenquellen (claude:2026-10-30T19:50:00+01:00, 1.4.2): ersetzt die alte Vorschau-Aufschlüsselung; auch vor der Freischaltung sichtbar, damit Spieler planen können ── */}
-      <SourcesBlock points={points} />
+      {/* claude:2026-12-06T12:55:31+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Zeichen der Asche passend zur Todes-Vorschau (wie die Narben daneben) */}
+      <SourcesBlock points={points} ashSignAfter={(ashDeath ?? preview).ashSignAfter} />
 
       {unlock.ok && (
         <>
-          {/* ── Auswahl: Erbstücke und Vergrabene Truhe ────────────────── */}
-          <section className="prestige-block">
-            <SectionHead title={t("prestige.carry.title")} />
-            <p className="muted prestige-note">{t("prestige.carry.intro")}</p>
-
-            <h4 className="prestige-sub-title">
-              {t("prestige.carry.heirloom").replace("{n}", String(heirTotal)).replace("{max}", String(preview.heirloomSlots))}
-            </h4>
-            {preview.heirloomSlots === 0 ? (
-              <p className="muted prestige-note">{t("prestige.carry.noSlots")}</p>
-            ) : preview.heirloomCandidates.length === 0 ? (
-              <p className="muted prestige-note">{t("prestige.carry.heirloomEmpty")}</p>
-            ) : (
-              <>
-                <p className="muted prestige-note">{t("prestige.carry.heirloomHint")}</p>
-                <div className="prestige-picks">
-                  {preview.heirloomCandidates.map((cand) => {
-                    const key = heirloomKey(cand);
-                    const n = heirCounts[key] ?? 0;
-                    const item = content.items[cand.itemId];
-                    const where = t(`prestige.loc.${cand.location}`);
-                    const name = item ? tr(item.name) : cand.itemId;
-                    return (
-                      <div key={key} className="prestige-pick-wrap">
-                        <PickCard
-                          itemId={cand.itemId}
-                          label={cand.instanceId !== undefined ? `${name} ✦` : name}
-                          sub={`${t("prestige.carry.requirement").replace("{n}", String(cand.requirement))} · ${where}`}
-                          selected={n > 0}
-                          disabled={heirFull}
-                          onClick={() => changeHeirloom(key, n > 0 && cand.count === 1 ? -1 : n > 0 ? -n : 1)}
-                        />
-                        {cand.count > 1 && (
-                          <span className="prestige-stepper">
-                            <button type="button" className="shop-citadel-btn shop-citadel-btn--sm" disabled={n <= 0} onClick={() => changeHeirloom(key, -1)} aria-label={t("prestige.carry.less")}>−</button>
-                            <span className="prestige-stepper-n">{n} / {cand.count}</span>
-                            <button type="button" className="shop-citadel-btn shop-citadel-btn--sm" disabled={n >= cand.count || heirFull} onClick={() => changeHeirloom(key, 1)} aria-label={t("prestige.carry.more")}>+</button>
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-
-            <h4 className="prestige-sub-title">
-              {t("prestige.carry.stash").replace("{n}", String(stashChosen.length)).replace("{max}", String(preview.stashSlots))}
-            </h4>
-            {preview.stashSlots === 0 ? (
-              <p className="muted prestige-note">{t("prestige.carry.noSlots")}</p>
-            ) : preview.stashCandidates.length === 0 ? (
-              <p className="muted prestige-note">{t("prestige.carry.stashEmpty")}</p>
-            ) : (
-              <>
-                <p className="muted prestige-note">{t("prestige.carry.stashHint").replace("{cap}", formatNum(preview.stashStackCap))}</p>
-                <div className="prestige-picks prestige-picks--scroll">
-                  {preview.stashCandidates.map((cand) => {
-                    const item = content.items[cand.itemId];
-                    return (
-                      <PickCard
-                        key={cand.itemId}
-                        itemId={cand.itemId}
-                        label={item ? tr(item.name) : cand.itemId}
-                        sub={t("prestige.carry.stashQty").replace("{keep}", formatNum(cand.keep)).replace("{owned}", formatNum(cand.owned))}
-                        selected={stashChosen.includes(cand.itemId)}
-                        disabled={stashFull}
-                        onClick={() => toggleStash(cand.itemId)}
-                      />
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </section>
+          <AscendCarrySection preview={preview} carry={carry} />
 
           {/* ── Geht / Bleibt ────────────────────────────────────────── */}
           <section className="prestige-block">
@@ -469,12 +520,18 @@ function AltarTab({ preview }: { preview: PrestigeAscendPreview }): JSX.Element 
                 spellCheck={false}
                 disabled={busy}
                 onChange={(e) => { setTyped(e.target.value); setError(null); }}
-                onKeyDown={(e) => { if (e.key === "Enter") void onAscend(); }}
+                onKeyDown={(e) => { if (e.key === "Enter" && nameOk && !busy) setModeOpen(true); }}
               />
             </label>
-            {error && <p className="prestige-error" role="alert">{error}</p>}
+            {/* claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): Hinweis auf den nächsten Schritt (Moduswahl) und den laufenden Modus. */}
+            <p className="runmode-altar-note">
+              <span>{t("hardmode.altar.note")}</span>
+              <strong>{t("hardmode.altar.current").replace("{mode}", t(runModeLabelKey(preview.runMode)))}</strong>
+              <RunModeBadge />
+            </p>
+            {error && !modeOpen && <p className="prestige-error" role="alert">{error}</p>}
             <div className="prestige-confirm-actions">
-              <button type="button" className="btn-iron prestige-ascend-btn" disabled={!nameOk || busy} onClick={() => void onAscend()}>
+              <button type="button" className="btn-iron prestige-ascend-btn" disabled={!nameOk || busy} onClick={() => setModeOpen(true)}>
                 {busy ? t("prestige.confirm.busy") : t("prestige.confirm.button")}
               </button>
               <span className="muted prestige-confirm-gain">
@@ -482,6 +539,17 @@ function AltarTab({ preview }: { preview: PrestigeAscendPreview }): JSX.Element 
               </span>
             </div>
           </section>
+          {modeOpen && (
+            <RunModeSelect
+              context="altar"
+              initial={currentChoice}
+              confirmLabel={busy ? t("prestige.confirm.busy") : t("prestige.confirm.button")}
+              busy={busy}
+              error={error}
+              onBack={() => { setModeOpen(false); setError(null); }}
+              onConfirm={(choice) => void onAscend(choice)}
+            />
+          )}
         </>
       )}
 
@@ -497,6 +565,14 @@ function AltarTab({ preview }: { preview: PrestigeAscendPreview }): JSX.Element 
                   .replace("{level}", formatNum(rec.totalLevel))
                   .replace("{skills}", String(rec.skills99))
                   .replace("{time}", formatPlaytime(rec.activePlayMs, t))}
+                {/* claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): Modus, Aschegebunden und „durch Tod beendet“ je Durchgang (fehlt bei älteren Einträgen = nichts). */}
+                {(rec.runMode === "hard" || rec.ashbound || rec.endedByDeath) && (
+                  <span className="prestige-history-tags">
+                    {rec.runMode === "hard" && <span className="prestige-history-tag prestige-history-tag--hard">{t("hardmode.badge.hard")}</span>}
+                    {rec.ashbound && <span className="prestige-history-tag">{t("hardmode.badge.ashbound")}</span>}
+                    {rec.endedByDeath && <span className="prestige-history-tag prestige-history-tag--death">{t("hardmode.history.death")}</span>}
+                  </span>
+                )}
                 {/* claude:2026-10-18T20:30:00+02:00 — Bilanz des Durchgangs, falls gespeichert (Einträge ohne `tally` bleiben wie bisher). */}
                 {rec.tally && (
                   <span className="muted prestige-history-tally">
@@ -564,11 +640,13 @@ function RespecNotice({ respec, onOpenBook, onAcknowledge }: { respec: PrestigeR
   );
 }
 
-export function PrestigePage(): JSX.Element {
+// claude:2026-12-05T11:37:20+01:00 — 1.5: onNavigate optional, damit der Begleiter-Hinweis zum Jägerkodex (Slayer-Seite) springen kann.
+export function PrestigePage({ onNavigate }: { onNavigate?: (id: string) => void } = {}): JSX.Element {
   const state = useGameState();
   const { t } = useI18n();
   const [tab, setTab] = useState<"altar" | "book">("altar");
   const preview = prestigeAscendPreview(state, content);
+  const ashDeath = prestigeAshboundDeathPreview(state, content); // claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.
   const count = state.prestige?.count ?? 0;
   const book = findTalentTree(content, PRESTIGE_TALENT_TREE_ID);
   const scene = getAltarScene();
@@ -580,6 +658,16 @@ export function PrestigePage(): JSX.Element {
       {respec && (
         <RespecNotice respec={respec} onOpenBook={() => setTab("book")} onAcknowledge={() => acknowledgePrestigeRespec(state)} />
       )}
+      {/* claude:2026-12-05T11:37:20+01:00 — 1.5 Begleiter-Umbau: Hinweis + Gutscheine (E1b/E1c), sichtbar bis „Verstanden“ (engine `respecVouchersPending`). */}
+      <PetPatchNotice
+        onOpenTree={(tree) => {
+          if (tree === "prestige") setTab("book");
+          else {
+            requestSlayerBookTab();
+            onNavigate?.(RESPEC_VOUCHER_NAV[tree]);
+          }
+        }}
+      />
       {/* Altar-Szene: Banner mit der Stimme des Wächters (Begrüßung oder Sperrtext) und dem Narben-Stand. Bild
           `assets/ui/prestige/altar_scene.webp`; fehlt es, dient die Hallen-Kulisse als Hintergrund. */}
       <section
@@ -591,6 +679,7 @@ export function PrestigePage(): JSX.Element {
           <NpcSpeechBubble name={t("npc.guide.name")} tail="none">
             {preview.unlock.ok ? t("prestige.greeting") : t("prestige.lockedText")}
           </NpcSpeechBubble>
+          <div className="prestige-scene-side">
           <div className="prestige-balance" aria-label={t("prestige.scars")}>
             <ScarGlyph size={22} />
             <span className="prestige-balance-amount">{formatNum(state.prestige?.points ?? 0)}</span>
@@ -601,6 +690,19 @@ export function PrestigePage(): JSX.Element {
                 <span className="muted">{t("prestige.count").replace("{n}", String(count))}</span>
               </span>
             )}
+          </div>
+          {/* claude:2026-12-05T08:26:27+01:00 — 1.5 (P3b): Narben-Vorschau jederzeit, auch vor der Freischaltung. Zahl = `preview.points.total`
+              der Engine (`prestigeAscendPreview` ruft `prestigePointsPreview`, dieselbe Summe wie die Gutschrift von `ascend`), keine eigene Rechnung. */}
+          <div className={`prestige-now${preview.unlock.ok ? "" : " is-locked"}`} aria-live="off" data-testid="altar-now">
+            <ScarGlyph size={22} />
+            <span className="prestige-now-text">
+              <span className="prestige-now-label">{t("altar.now.label")}</span>
+              {!preview.unlock.ok && <span className="prestige-now-note">{t("altar.now.locked")}</span>}
+              {ashDeath && <span className="prestige-now-note prestige-now-note--ash">{t("altar.now.ashbound")}</span>}{/* claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12. */}
+            </span>
+            <span className="prestige-now-amount">+{formatNum(ashDeath ? ashDeath.points.total : preview.points.total)}</span>
+            <span className="prestige-balance-label">{t("prestige.scars")}</span>
+          </div>
           </div>
         </div>
       </section>
@@ -632,6 +734,8 @@ export function PrestigePage(): JSX.Element {
         ) : (
           <>
             <p className="muted prestige-note">{t("prestige.book.explain")}</p>
+            {/* claude:2026-12-05T11:37:20+01:00 — 1.5: kostenlose Neuverteilung des Narbenbuchs, solange der Gutschein offen ist. */}
+            <RespecVoucherBar tree="prestige" currencyIcon={<ScarGlyph size={14} />} />
             <TalentTree
               treeId={PRESTIGE_TALENT_TREE_ID}
               lockedHint={t("prestige.book.locked")}
@@ -639,7 +743,7 @@ export function PrestigePage(): JSX.Element {
               headerExtra={
                 <>
                   {t("talent.nextFall").replace("{n}", "")}
-                  <strong><ScarGlyph size={16} /> {formatNum(preview.points.total)}</strong>
+                  <strong><ScarGlyph size={16} /> {formatNum(ashDeath ? ashDeath.points.total : preview.points.total)}</strong>
                 </>
               }
             />

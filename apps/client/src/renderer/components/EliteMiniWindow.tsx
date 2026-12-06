@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { content } from "@hearthforge/content";
 import { isEliteZoneHuntable } from "@hearthforge/engine";
 import type { GameState } from "@hearthforge/shared";
@@ -19,6 +19,12 @@ import "../styles/elite-mini-window.css";
 /** Muss mit `.emw-panel { width: … }` in elite-mini-window.css übereinstimmen — nur für die
  *  Default-Positionsberechnung (rechtsbündig unter der TopBar) beim allerersten Erscheinen. */
 const PANEL_WIDTH = 260;
+// claude:2026-12-06T13:10:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Richtwerte für die Standard-Position unten rechts (gemessen: eingeklappt ca. 100×40, aufgeklappt ca. 260×170;
+// RIGHT_GUTTER hält Abstand zur schmalen Leiste am rechten Fensterrand).
+const COLLAPSED_WIDTH = 100;
+const COLLAPSED_HEIGHT = 44;
+const EXPANDED_HEIGHT = 175;
+const RIGHT_GUTTER = 52;
 
 const NO_ACTIVE = ["", "", 0] as const;
 
@@ -53,13 +59,21 @@ function activeEliteSelector(s: GameState): readonly [string, string, number] {
   return best;
 }
 
+// claude:2026-12-06T13:30:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: tatsächlicher Einklapp-Zustand beim ersten Rendern (Kampf klappt ein), nur für die Startposition.
+let collapsedHint: boolean | null = null;
+
 function defaultPos(): { x: number; y: number } {
-  // Default: oben-rechts unter der TopBar (Chef-Vorgabe) — 190px räumt die TopBar bei ihrer
-  // Standardhöhe (TOPBAR_HEIGHT_DEFAULT=168px, uiPrefs.ts) frei; bei stark vergrößerter TopBar
-  // (Rand-Handle, bis 256px) kann es einmalig überlappen — das Fenster ist frei verschiebbar,
-  // die gewählte Position wird sofort persistiert. right:22px spiegelt .toast-stack (Toasts
-  // sitzen unten-rechts, keine Kollision, s. Bericht).
-  return { x: Math.max(FLOATING_EDGE_MARGIN, window.innerWidth - PANEL_WIDTH - 22), y: 190 };
+  // claude:2026-12-06T13:10:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Standard-Position jetzt unten rechts (über dem Rand des Kampf-/Seitenrahmens) statt oben rechts. Oben rechts
+  // lagen „Kampf beenden“, Hard-Mode-Abzeichen, Details, Beute und auf der Slayer-Seite „Jetzt kämpfen“ UNTER dem Fenster; Aschegebundene müssen fliehen können.
+  // Die Höhe richtet sich nach dem gespeicherten Einklapp-Zustand; beim Aufklappen klemmt `reclampOnSizeChange` das Fenster zurück in den Viewport.
+  // Wer es schon selbst verschoben hat, behält seine gespeicherte Position (`getEliteMiniPos`).
+  const collapsed = collapsedHint ?? getEliteMiniCollapsed();
+  const w = collapsed ? COLLAPSED_WIDTH : PANEL_WIDTH;
+  const h = collapsed ? COLLAPSED_HEIGHT : EXPANDED_HEIGHT;
+  return {
+    x: Math.max(FLOATING_EDGE_MARGIN, window.innerWidth - w - RIGHT_GUTTER),
+    y: Math.max(FLOATING_EDGE_MARGIN, window.innerHeight - h - 20),
+  };
 }
 
 /**
@@ -79,18 +93,33 @@ function defaultPos(): { x: number; y: number } {
 export function EliteMiniWindow(): JSX.Element | null {
   const { t, tr } = useI18n();
   const [activeZoneId, activeVariantId, remainingMs] = useGameSelector(activeEliteSelector, tupleEquals);
-  const [collapsed, setCollapsed] = useState(getEliteMiniCollapsed);
+  const [collapsedPref, setCollapsed] = useState(getEliteMiniCollapsed);
+  // claude:2026-12-06T13:25:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Im Kampf (combat.monsterId gesetzt, Dungeon/Turm/Raid inklusive) startet das Fenster eingeklappt, damit es die Arena nicht
+  // verdeckt. Wer es im Kampf selbst aufklappt, behält es offen, bis der Kampf endet. Die gespeicherte Einklapp-Vorgabe außerhalb des Kampfs bleibt unberührt.
+  const inFight = useGameSelector((st) => st.combat.monsterId != null);
+  const [openInFight, setOpenInFight] = useState(false);
+  useEffect(() => {
+    if (!inFight) setOpenInFight(false);
+  }, [inFight]);
+  const collapsed = collapsedPref || (inFight && !openInFight);
 
   // claude:2026-10-31T11:57:41+01:00 — Positionierung, Drag (Window-Listener + blur), Klemmung und Persistenz liegen jetzt in
   // util/useFloatingPanel.ts (unverändert herausgezogen, das Pin-Fenster nutzt dasselbe Muster). Verhalten wie bisher.
+  collapsedHint = collapsed;
   const { panelRef, handleDragStart } = useFloatingPanel({
     readPos: getEliteMiniPos,
     writePos: setEliteMiniPos,
     defaultPos,
     draggingClass: "emw-panel--dragging",
+    reclampOnSizeChange: true, // claude:2026-12-06T13:10:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Aufklappen am unteren Rand schiebt das Fenster zurück in den Viewport
   });
 
   const handleToggleCollapsed = (): void => {
+    // claude:2026-12-06T13:25:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Umschalten im Kampf gilt nur für diesen Kampf (openInFight), außerhalb wie bisher mit Speicherung.
+    if (inFight) {
+      setOpenInFight((prev) => !prev);
+      return;
+    }
     setCollapsed((prev) => {
       const next = !prev;
       setEliteMiniCollapsed(next);

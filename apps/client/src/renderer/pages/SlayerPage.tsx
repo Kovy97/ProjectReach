@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { consumeSlayerBookTab, peekSlayerBookTab } from "../util/slayerNav";
 import { content } from "@hearthforge/content";
 import {
   assignTask,
@@ -36,6 +37,7 @@ import { ItemCell } from "../components/ItemCell";
 import { HoverTip } from "../components/CitadelTip";
 import { NpcGreeting } from "../components/NpcGreeting";
 import { TalentTree } from "../components/TalentTree";
+import { RespecVoucherBar } from "../components/RespecVoucherBar"; // claude:2026-12-05T10:49:22+01:00 — 1.5 Gutschein Jägerkodex
 import { activeEliteZoneName, resolveNpcVoiceKey } from "../util/npcVoice";
 
 const LOCKED_ICON_URL = getUiIcon("icon_locked");
@@ -105,7 +107,8 @@ export function SlayerPage({ onNavigate }: { onNavigate?: (id: string) => void }
   // Fire-and-forget-API für Einzel-Events von hier aus. Auto-Clear nach 4s (Muster Toasts.tsx
   // TOAST_MS), oder sofort beim nächsten Kauf-Versuch desselben Items.
   // claude:2026-10-18T11:30:00+02:00 — Belohnungs-Shop und Jagdbuch als Reiter einer Fläche statt zwei langer Panels untereinander.
-  const [lowerTab, setLowerTab] = useState<"shop" | "book">("shop");
+  const [lowerTab, setLowerTab] = useState<"shop" | "book">(() => (peekSlayerBookTab() ? "book" : "shop")); // claude:2026-12-05T15:30:00+01:00 — 1.5: Sprung aus dem Begleiter-Hinweis
+  useEffect(() => { consumeSlayerBookTab(); }, []);
   const [shopError, setShopError] = useState<{ itemId: string; reason: SlayerShopReason } | null>(null);
 
   function handleBuyShopItem(itemId: string): void {
@@ -594,11 +597,15 @@ export function SlayerPage({ onNavigate }: { onNavigate?: (id: string) => void }
           <SectionHead title={t("slayer.tab.shop")} />
         )}
         {slayerBook && lowerTab === "book" ? (
-          <TalentTree
-            treeId={slayerBook.id}
-            lockedHint={t("slayer.book.locked").replace("{n}", String(slayerBook.unlock.level))}
-            currencyIcon={<SlayerPtIcon />}
-          />
+          <>
+            {/* claude:2026-12-05T10:49:22+01:00 — 1.5 Begleiter-Umbau (SAVE 106): kostenlose Neuverteilung des Jägerkodex, solange der Gutschein offen ist. */}
+            <RespecVoucherBar tree="slayer" currencyIcon={<SlayerPtIcon />} />
+            <TalentTree
+              treeId={slayerBook.id}
+              lockedHint={t("slayer.book.locked").replace("{n}", String(slayerBook.unlock.level))}
+              currencyIcon={<SlayerPtIcon />}
+            />
+          </>
         ) : (!content.slayerShop || content.slayerShop.length === 0) ? (
           <p className="muted slayer-rewards-empty">{t("slayer.shop.empty")}</p>
         ) : (

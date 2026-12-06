@@ -7,7 +7,6 @@ import type {
 } from "react";
 import { content } from "@hearthforge/content";
 import {
-  availableRefineRecipes,
   bankCount,
   campBoost,
   campBuildDurationMs,
@@ -34,6 +33,10 @@ import {
   placeCampBuilding,
   refineKindOf,
   refineRatePerHour,
+  refineRecipeGroups,
+  refineRecipeMinLevel,
+  refineRecipeRateAtLevel, // claude:2026-12-05T08:59:57+01:00 — E6: Rate je Rezept (Vorschau)
+  refineRecipeRatePerHour, // claude:2026-12-05T08:59:57+01:00 — E6: Rate je Rezept
   setCampRefineRecipe,
   resetCampMapVisual,
   setCampMapVisual,
@@ -44,6 +47,10 @@ import type {
   CampQueueReason,
   CampDemolishRefund,
   CampPlacementReason,
+  CampRefineSetReason,
+  RefineExclusionReason,
+  RefineRecipeEntry,
+  RefineRecipeGroup,
 } from "@hearthforge/engine";
 import {
   CAMP_TAVERN_ID,
@@ -57,7 +64,6 @@ import {
   campFootprint,
 } from "@hearthforge/shared";
 import type {
-  ActionDef,
   CampBoostKind,
   CampBuildingDef,
   CampBuildingLevelDef,
@@ -307,10 +313,78 @@ function BuildingArt({
 
 // ── Rezeptwahl der Veredelungs-Anlagen ──────────────────────────────────────────────────────────
 
+// claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2 (Räucherhaus Stufe III): die Rezeptwahl liest die
+// gruppierte Engine-Übersicht `refineRecipeGroups` (Räucherhaus: vier Kochgruppen, die zwei neuen bis
+// Stufe II gesperrt; Schmelzofen: unverändert eine flache Liste). Status, Stufe und Ausschlussgrund
+// kommen fertig aus der Engine; hier entstehen nur Texte.
+
+/** Statische Schlüssel je Ausschlussgrund (der Record erzwingt Vollständigkeit beim Kompilieren). */
+const REFINE_EXCLUSION_KEY: Record<RefineExclusionReason, string> = {
+  success_roll: "newhaven.refine.excluded.success_roll",
+  random_output: "newhaven.refine.excluded.random_output",
+  input_shape: "newhaven.refine.excluded.input_shape",
+};
+
+/** Anzeigename einer Rezeptgruppe (Kategorie aus dem Content-Katalog, lokalisiert). */
+function refineGroupLabel(category: string | null, tr: (s: LocalizedString) => string): string {
+  if (!category) return "";
+  const def = content.categories.find((c) => c.id === category);
+  return def ? tr(def.name) : category;
+}
+
+/** Ablehnungstext eines `setCampRefineRecipe`-Grundes; `tier_locked` trägt die Stufe als `{n}`. */
+function refineReasonText(
+  reason: CampRefineSetReason,
+  minLevel: number | null,
+  t: (key: string) => string,
+): string {
+  return t(`newhaven.refineReason.${reason}`).replace("{n}", roman(minLevel ?? CAMP_MAX_BUILDING_LEVEL));
+}
+
+/** Warum ein Rezept der Übersicht gerade nicht wählbar ist (null = wählbar). */
+function refineEntryNote(entry: RefineRecipeEntry, t: (key: string) => string): string | null {
+  if (entry.status === "tier_locked") return refineReasonText("tier_locked", entry.minLevel, t);
+  if (entry.status === "excluded") return t(REFINE_EXCLUSION_KEY[entry.exclusion ?? "input_shape"]);
+  return null;
+}
+
+/** Ausbaustufe, die ein Rezept dieser Anlage braucht (für den Text eines Ablehnungsgrundes). */
+function refineRecipeLevelFor(def: CampBuildingDef, recipeId: string | null): number | null {
+  const kind = refineKindOf(content, def.id);
+  if (!kind || !recipeId) return null;
+  return refineRecipeMinLevel(content.actions[recipeId], kind);
+}
+
+/** Kopfzeile einer Rezeptgruppe: Name, rechts die Zahl wählbarer Rezepte oder der Sperrhinweis. */
+function RefineGroupHead({
+  group,
+  level,
+  className,
+}: {
+  group: RefineRecipeGroup;
+  level: number;
+  className: string;
+}): JSX.Element {
+  const { t, tr } = useI18n();
+  const locked = level < group.minLevel;
+  const okCount = group.entries.filter((entry) => entry.status === "ok").length;
+  return (
+    <div className={`${className}${locked ? " is-locked" : ""}`}>
+      <span>{refineGroupLabel(group.category, tr)}</span>
+      {locked ? (
+        <em>{t("newhaven.refine.groupLocked").replace("{n}", roman(group.minLevel))}</em>
+      ) : (
+        <small>{formatNum(okCount)}</small>
+      )}
+    </div>
+  );
+}
+
 /**
  * Rezept-Wähler für Schmelzofen/Räucherhaus. OHNE ihn sind beide Anlagen unbenutzbar — sie ruhen,
  * solange `camp.refine[<id>]` leer ist. Die Liste kommt komplett aus der Engine
- * (`availableRefineRecipes` = zulässig + beherrscht); gesetzt wird ausschließlich über
+ * (seit 1.5 P2 `refineRecipeGroups` = beherrschte Rezepte je Gruppe mit Status ok/gesperrt/unmöglich,
+ * claude:2026-12-05T08:30:46+01:00); gesetzt wird ausschließlich über
  * `setCampRefineRecipe`, dessen Ablehnungs-Enum `CampRefineSetReason` die Fehlerzeile speist.
  */
 function RefinePanel({
@@ -333,7 +407,21 @@ function RefinePanel({
   const recipe = slot ? content.actions[slot.recipeId] : undefined;
   const rate = kind ? refineRatePerHour(state, content, kind) : 0;
   const progress = campRefineProgress(state, content, def.id);
-  const recipes: ActionDef[] = level >= 1 ? availableRefineRecipes(state, content, def.id) : [];
+  // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: gruppierte Übersicht statt flacher Liste (Räucherhaus:
+  // vier Kochgruppen, gesperrte Rezepte sichtbar, aber nicht wählbar). Schmelzofen: eine flache Gruppe.
+  const groups: RefineRecipeGroup[] = level >= 1 ? refineRecipeGroups(state, content, def.id) : [];
+  const grouped = groups.some((group) => group.category !== null);
+  const entryCount = groups.reduce((n, group) => n + group.entries.length, 0);
+  const activeEntry = slot
+    ? groups.flatMap((group) => group.entries).find((entry) => entry.action.id === slot.recipeId) ?? null
+    : null;
+  const activeNote = activeEntry ? refineEntryNote(activeEntry, t) : null;
+  // claude:2026-12-05T08:59:57+01:00 — 1.5 P2, E6: Kopfzeile zeigt die Durchläufe/h des LAUFENDEN Rezepts (Festmahle und
+  // aufwendige Feldfrüchte sind an ihre Rezeptdauer gekoppelt und langsamer als die Anlage). Ohne
+  // laufendes Rezept bzw. für alle Basisrezepte dieselbe Zahl wie bisher (Gebäude-Rate).
+  const activeRuns = kind && recipe && activeEntry?.status === "ok"
+    ? refineRecipeRatePerHour(state, content, recipe, kind)
+    : rate;
   // Fix #368-3: Zutaten des LAUFENDEN Rezepts + ob mindestens eine davon fehlt (dieselbe
   // itemCount+bankCount-Rechnung wie die Rezept-Auswahlzeile und die Bau-Kosten-Chips auf dieser
   // Seite — kein neuer Engine-Aufruf, nur dieselbe Bestandsfrage für ein anderes Rezept gestellt).
@@ -345,7 +433,7 @@ function RefinePanel({
   function choose(recipeId: string | null): void {
     const reason = setCampRefineRecipe(state, content, def.id, recipeId);
     if (reason !== "ok") {
-      setError(t(`newhaven.refineReason.${reason}`));
+      setError(refineReasonText(reason, refineRecipeLevelFor(def, recipeId), t)); // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: {n} für tier_locked
       return;
     }
     setError(null);
@@ -358,7 +446,7 @@ function RefinePanel({
       <div className="nh-refine-head">
         <span className="nh-refine-title">{t("newhaven.refine.title")}</span>
         {rate > 0 && (
-          <span className="nh-refine-rate">{t("newhaven.refine.rate").replace("{n}", formatNum(rate))}</span>
+          <span className="nh-refine-rate">{t("newhaven.refine.runsRate").replace("{n}", formatNum(activeRuns))}</span>
         )}
       </div>
 
@@ -410,9 +498,14 @@ function RefinePanel({
               denselben Bestandsdaten wie die Chips oben, kein erfundener Engine-Zustand. An den
               CEO gemeldet: ein echter `CampRefineStallReason`-Export wäre robuster als diese
               Ableitung, falls die Zutatenliste mal Sonderfälle bekommt. */}
-          {refineStalled && (
+          {/* claude:2026-12-05T08:30:46+01:00 — 1.5 P2: ein Stufe-III-Rezept auf zu niedriger Stufe ruht
+              in der Engine still (refine.ts `tickOneRefinery`); dann nennt die Zeile die Stufe statt
+              einer fehlenden Zutat. */}
+          {activeNote ? (
+            <p className="nh-refine-stalled">{activeNote}</p>
+          ) : refineStalled ? (
             <p className="nh-refine-stalled">{t("newhaven.refine.waitingForInput")}</p>
-          )}
+          ) : null}
           <div className="bar nh-refine-bar">
             <div className="bar-fill" style={{ transform: `scaleX(${progress})` }} />
           </div>
@@ -439,64 +532,91 @@ function RefinePanel({
 
       {open && (
         <div className="nh-recipe-list">
-          {recipes.length === 0 ? (
+          {!grouped && entryCount === 0 ? (
             <p className="muted nh-recipe-empty">{t("newhaven.refine.empty")}</p>
           ) : (
-            recipes.map((action) => {
-              const out = action.loot[0]!;
-              // Seit der Schmelzofen-Korrektur (Task #366) sind 12 von 14 Barren-Rezepten
-              // ZWEIzutatig (Erz + Kohle). Vorher zeigte die Zeile hart inputs[0] — die Kohle
-              // fehlte in der Anzeige, obwohl sie mitverbraucht wird. Jetzt alle Zutaten.
-              const inputs = action.inputs ?? [];
-              const outImg = getItemImage(out.itemId);
-              const active = slot?.recipeId === action.id;
-              return (
-                <button
-                  key={action.id}
-                  type="button"
-                  className={`nh-recipe-row${active ? " is-active" : ""}`}
-                  onClick={() => choose(action.id)}
-                >
-                  <span className="nh-recipe-icon">
-                    {outImg && <img loading="lazy" decoding="async" src={outImg} alt="" className="pixelart" />}
-                  </span>
-                  <span className="nh-recipe-name">{tr(action.name)}</span>
-                  {/* Fix #368-1: eigene Zutaten-Zeile statt Chips inline neben dem Namen — bei
-                      EINER Zutat war das Zeile schon knapp, seit Task #366 haben 11 von 13
-                      Schmelz-Rezepten ZWEI (Erz + Kohle), die zweite Zutat wurde dadurch bei
-                      1920×1080 abgeschnitten und bei 2560×1440/6-Spalten-Ansicht komplett
-                      verdeckt (`.nh-recipe-row` war `display:flex` ohne `flex-wrap`, s.
-                      Bot-Sweep #367). `flex: 1 1 100%` erzwingt IMMER einen Umbruch (statt sich
-                      auf organisches Wrapping zu verlassen, das einzelne Chips bei sehr schmalen
-                      Karten uneinheitlich verteilen könnte) — verhält sich bei 1 UND 2 Zutaten
-                      gleich vorhersehbar. */}
-                  <span className="nh-recipe-mats">
-                    {inputs.map((input) => {
-                      const have = itemCount(state.inventory, input.itemId) + bankCount(state, input.itemId);
-                      return (
-                        <span
-                          key={input.itemId}
-                          className={have >= input.qty ? "mat-chip nh-recipe-mat" : "mat-chip lacking nh-recipe-mat"}
-                        >
-                          {getItemImage(input.itemId) ? (
-                            <img
-                              loading="lazy"
-                              decoding="async"
-                              src={getItemImage(input.itemId)!}
-                              alt=""
-                              className="mat-img pixelart"
-                            />
-                          ) : null}
-                          <span className="mat-count">
-                            <b>{formatNum(have)}</b>/{input.qty}
-                          </span>
-                        </span>
-                      );
-                    })}
-                  </span>
-                </button>
-              );
-            })
+            groups.map((group) => (
+              // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: je Gruppe Kopfzeile (Name + Sperrhinweis „ab Stufe III")
+              // und ihre beherrschten Rezepte; gesperrte/unmögliche Zeilen sind sichtbar, aber nicht klickbar.
+              <div
+                key={group.category ?? "_flat"}
+                className="nh-recipe-group"
+                role={grouped ? "group" : undefined}
+                aria-label={grouped ? refineGroupLabel(group.category, tr) : undefined}
+              >
+                {grouped && <RefineGroupHead group={group} level={level} className="nh-recipe-group-head" />}
+                {grouped && group.entries.length === 0 && (
+                  <p className="muted nh-recipe-empty">{t("newhaven.refine.groupEmpty")}</p>
+                )}
+                {group.entries.map((entry) => {
+                  const action = entry.action;
+                  const out = action.loot[0]!;
+                  // Seit der Schmelzofen-Korrektur (Task #366) sind 12 von 14 Barren-Rezepten
+                  // ZWEIzutatig (Erz + Kohle). Vorher zeigte die Zeile hart inputs[0] — die Kohle
+                  // fehlte in der Anzeige, obwohl sie mitverbraucht wird. Jetzt alle Zutaten.
+                  const inputs = action.inputs ?? [];
+                  const outImg = getItemImage(out.itemId);
+                  const active = slot?.recipeId === action.id;
+                  const blocked = entry.status !== "ok";
+                  return (
+                    <button
+                      key={action.id}
+                      type="button"
+                      className={`nh-recipe-row${active ? " is-active" : ""}${entry.status === "tier_locked" ? " is-locked" : ""}${entry.status === "excluded" ? " is-excluded" : ""}`}
+                      onClick={() => choose(action.id)}
+                      disabled={blocked}
+                    >
+                      <span className="nh-recipe-icon">
+                        {outImg && <img loading="lazy" decoding="async" src={outImg} alt="" className="pixelart" />}
+                      </span>
+                      <span className="nh-recipe-name">{tr(action.name)}</span>
+                      {entry.status === "tier_locked" && (
+                        <em className="nh-recipe-tag">{t("newhaven.level.label").replace("{n}", roman(entry.minLevel ?? CAMP_MAX_BUILDING_LEVEL))}</em>
+                      )}
+                      {entry.status === "excluded" && (
+                        <>
+                          <em className="nh-recipe-tag">{t("newhaven.refine.excludedTag")}</em>
+                          <span className="nh-recipe-note muted">{refineEntryNote(entry, t)}</span>
+                        </>
+                      )}
+                      {/* Fix #368-1: eigene Zutaten-Zeile statt Chips inline neben dem Namen — bei
+                          EINER Zutat war das Zeile schon knapp, seit Task #366 haben 11 von 13
+                          Schmelz-Rezepten ZWEI (Erz + Kohle), die zweite Zutat wurde dadurch bei
+                          1920×1080 abgeschnitten und bei 2560×1440/6-Spalten-Ansicht komplett
+                          verdeckt (`.nh-recipe-row` war `display:flex` ohne `flex-wrap`, s.
+                          Bot-Sweep #367). `flex: 1 1 100%` erzwingt IMMER einen Umbruch (statt sich
+                          auf organisches Wrapping zu verlassen, das einzelne Chips bei sehr schmalen
+                          Karten uneinheitlich verteilen könnte) — verhält sich bei 1 UND 2 Zutaten
+                          gleich vorhersehbar. */}
+                      <span className="nh-recipe-mats">
+                        {inputs.map((input) => {
+                          const have = itemCount(state.inventory, input.itemId) + bankCount(state, input.itemId);
+                          return (
+                            <span
+                              key={input.itemId}
+                              className={have >= input.qty ? "mat-chip nh-recipe-mat" : "mat-chip lacking nh-recipe-mat"}
+                            >
+                              {getItemImage(input.itemId) ? (
+                                <img
+                                  loading="lazy"
+                                  decoding="async"
+                                  src={getItemImage(input.itemId)!}
+                                  alt=""
+                                  className="mat-img pixelart"
+                                />
+                              ) : null}
+                              <span className="mat-count">
+                                <b>{formatNum(have)}</b>/{input.qty}
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))
           )}
         </div>
       )}
@@ -525,15 +645,37 @@ function RefineModal({
   onManage?: () => void;
 }): JSX.Element {
   const { t, tr } = useI18n();
-  const recipes = availableRefineRecipes(state, content, def.id);
+  // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: gruppierte Übersicht (Räucherhaus: vier Kochgruppen,
+  // die zwei neuen bis Stufe II gesperrt). Gesperrte Rezepte lassen sich als VORSCHAU anwählen
+  // (Zutaten/Ertrag sichtbar), Übernehmen bleibt dann aus und der Hinweis nennt die Stufe.
+  const groups = refineRecipeGroups(state, content, def.id);
+  const grouped = groups.some((group) => group.category !== null);
+  const entries = groups.flatMap((group) => group.entries);
+  const firstOk = entries.find((entry) => entry.status === "ok") ?? null;
+  const selectableCount = entries.filter((entry) => entry.status === "ok").length;
   const slot = state.camp?.refine?.[def.id] ?? null;
-  const initialRecipeId = slot?.recipeId ?? recipes[0]?.id ?? "";
+  const initialRecipeId = slot?.recipeId ?? firstOk?.action.id ?? "";
   const [selectedId, setSelectedId] = useState(initialRecipeId);
   const [error, setError] = useState<string | null>(null);
-  const selected = recipes.find((action) => action.id === selectedId) ?? recipes[0] ?? null;
+  const selectedEntry = entries.find((entry) => entry.action.id === selectedId) ?? firstOk ?? entries[0] ?? null;
+  const selected = selectedEntry?.action ?? null;
+  const selectedNote = selectedEntry ? refineEntryNote(selectedEntry, t) : null;
   const selectedIsActive = selected != null && slot?.recipeId === selected.id;
   const kind = refineKindOf(content, def.id);
   const rate = kind ? refineRatePerHour(state, content, kind) : 0;
+  // claude:2026-12-05T08:59:57+01:00 — 1.5 P2, E6: Durchläufe/h JE REZEPT (Engine `refineRecipeRatePerHour`, dieselbe Zahl wie
+  // der Tick). Gesperrtes Rezept: Vorschau für seine Mindeststufe. Unmögliches Rezept: keine Rate.
+  // Basisrezepte: exakt die Gebäude-Rate wie bisher.
+  const runsKnown = selectedEntry?.status === "ok";
+  const recipeRuns = kind && selectedEntry && runsKnown
+    ? refineRecipeRatePerHour(state, content, selectedEntry.action, kind)
+    : 0;
+  const previewLevel = selectedEntry?.status === "tier_locked" ? selectedEntry.minLevel : null;
+  const previewRuns = kind && selectedEntry && previewLevel !== null
+    ? refineRecipeRateAtLevel(content, selectedEntry.action, kind, previewLevel)
+    : 0;
+  const headRuns = runsKnown ? recipeRuns : rate;
+  const slowed = recipeRuns > 0 && recipeRuns < rate;
   const progress = selectedIsActive ? campRefineProgress(state, content, def.id) : 0;
   const output = selected?.loot[0] ?? null;
   const inputs = selected?.inputs ?? [];
@@ -544,14 +686,15 @@ function RefineModal({
   const supplyCycles = inputRows.length > 0
     ? Math.min(...inputRows.map((input) => Math.floor(input.have / Math.max(1, input.qty))))
     : 0;
-  const stalled = selectedIsActive && inputRows.some((input) => input.have < input.qty);
+  // claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: auch die Vorschau eines nicht aktiven Rezepts hakt bei fehlender Zutat nicht grün.
+  const stalled = inputRows.some((input) => input.have < input.qty);
 
   useEffect(() => registerEscCloser("modal", onClose), [onClose]);
 
   function applyRecipe(recipeId: string | null): void {
     const reason = setCampRefineRecipe(state, content, def.id, recipeId);
     if (reason !== "ok") {
-      setError(t(`newhaven.refineReason.${reason}`));
+      setError(refineReasonText(reason, refineRecipeLevelFor(def, recipeId), t)); // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: {n} für tier_locked
       return;
     }
     setError(null);
@@ -572,7 +715,7 @@ function RefineModal({
           </div>
           <div className="nh-refinery-rank">
             <strong>{t("newhaven.level.label").replace("{n}", roman(level))}</strong>
-            <b>{t("newhaven.refine.rate").replace("{n}", formatNum(rate))}</b>
+            <b>{t("newhaven.refine.runsRate").replace("{n}", formatNum(headRuns))}</b>
             <small>{t("newhaven.refine.onlineOffline")}</small>
           </div>
         </header>
@@ -581,47 +724,69 @@ function RefineModal({
           <aside className="nh-refinery-register">
             <header>
               <span>{t("newhaven.refine.recipes")}</span>
-              <small>{formatNum(recipes.length)}</small>
+              <small>{formatNum(selectableCount)}</small>
             </header>
             <div className="nh-refinery-recipes" role="listbox" aria-label={t("newhaven.refine.recipes")}>
-              {recipes.length === 0 ? (
+              {!grouped && entries.length === 0 ? (
                 <p className="muted nh-recipe-empty">{t("newhaven.refine.empty")}</p>
-              ) : recipes.map((action) => {
-                const actionOutput = action.loot[0];
-                const active = slot?.recipeId === action.id;
-                return (
-                  <button
-                    key={action.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected?.id === action.id}
-                    className={`nh-refinery-recipe${selected?.id === action.id ? " is-selected" : ""}${active ? " is-active" : ""}`}
-                    onClick={() => { setSelectedId(action.id); setError(null); }}
-                  >
-                    <span className="nh-refinery-recipe-art">
-                      {actionOutput && getItemImage(actionOutput.itemId) ? (
-                        <img src={getItemImage(actionOutput.itemId)!} alt="" loading="lazy" decoding="async" />
-                      ) : null}
-                    </span>
-                    <span className="nh-refinery-recipe-copy">
-                      <strong>{tr(action.name)}</strong>
-                      <span>
-                        {(action.inputs ?? []).map((input) => {
-                          const have = itemCount(state.inventory, input.itemId) + bankCount(state, input.itemId);
-                          const image = getItemImage(input.itemId);
-                          return (
-                            <i key={input.itemId} className={have < input.qty ? "is-lacking" : ""}>
-                              {image ? <img src={image} alt="" loading="lazy" decoding="async" /> : null}
-                              {formatNum(have)}/{formatNum(input.qty)}
-                            </i>
-                          );
-                        })}
-                      </span>
-                    </span>
-                    {active && <em>{t("newhaven.refine.active")}</em>}
-                  </button>
-                );
-              })}
+              ) : groups.map((group) => (
+                // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: Gruppen mit Kopfzeile (Name + „ab Stufe III").
+                <div
+                  key={group.category ?? "_flat"}
+                  className="nh-refinery-group"
+                  role={grouped ? "group" : undefined}
+                  aria-label={grouped ? refineGroupLabel(group.category, tr) : undefined}
+                >
+                  {grouped && <RefineGroupHead group={group} level={level} className="nh-refinery-group-head" />}
+                  {grouped && group.entries.length === 0 && (
+                    <p className="muted nh-refinery-group-empty">{t("newhaven.refine.groupEmpty")}</p>
+                  )}
+                  {group.entries.map((entry) => {
+                    const action = entry.action;
+                    const actionOutput = action.loot[0];
+                    const active = slot?.recipeId === action.id;
+                    return (
+                      <button
+                        key={action.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected?.id === action.id}
+                        aria-disabled={entry.status !== "ok" ? true : undefined}
+                        className={`nh-refinery-recipe${selected?.id === action.id ? " is-selected" : ""}${active ? " is-active" : ""}${entry.status === "tier_locked" ? " is-locked" : ""}${entry.status === "excluded" ? " is-excluded" : ""}`}
+                        onClick={() => { setSelectedId(action.id); setError(null); }}
+                      >
+                        <span className="nh-refinery-recipe-art">
+                          {actionOutput && getItemImage(actionOutput.itemId) ? (
+                            <img src={getItemImage(actionOutput.itemId)!} alt="" loading="lazy" decoding="async" />
+                          ) : null}
+                        </span>
+                        <span className="nh-refinery-recipe-copy">
+                          <strong>{tr(action.name)}</strong>
+                          <span>
+                            {(action.inputs ?? []).map((input) => {
+                              const have = itemCount(state.inventory, input.itemId) + bankCount(state, input.itemId);
+                              const image = getItemImage(input.itemId);
+                              return (
+                                <i key={input.itemId} className={have < input.qty ? "is-lacking" : ""}>
+                                  {image ? <img src={image} alt="" loading="lazy" decoding="async" /> : null}
+                                  {formatNum(have)}/{formatNum(input.qty)}
+                                </i>
+                              );
+                            })}
+                          </span>
+                        </span>
+                        {entry.status === "tier_locked" ? (
+                          <em className="nh-refinery-tag is-locked">{t("newhaven.level.label").replace("{n}", roman(entry.minLevel ?? CAMP_MAX_BUILDING_LEVEL))}</em>
+                        ) : entry.status === "excluded" ? (
+                          <em className="nh-refinery-tag is-excluded">{t("newhaven.refine.excludedTag")}</em>
+                        ) : active ? (
+                          <em>{t("newhaven.refine.active")}</em>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           </aside>
 
@@ -639,7 +804,10 @@ function RefineModal({
             {selected && output ? (
               <>
                 <section className="nh-refinery-flow">
-                  <div className="nh-refinery-inputs">
+                  {/* claude:2026-12-05T08:30:46+01:00 — 1.5 P2: Festmahle haben 3–4 Zutaten; ab drei
+                      Zutaten kompakte Kacheln, die Spalte scrollt notfalls statt in den Zyklus-Block
+                      zu laufen. */}
+                  <div className={`nh-refinery-inputs${inputRows.length > 2 ? " is-many" : ""}`}>
                     {inputRows.map((input) => (
                       <div key={input.itemId} className={`nh-refinery-material${input.have < input.qty ? " is-lacking" : ""}`}>
                         {getItemImage(input.itemId) ? <img src={getItemImage(input.itemId)!} alt="" /> : null}
@@ -660,16 +828,39 @@ function RefineModal({
                   <div><span>{t("newhaven.refine.next")}</span><strong>{Math.round(progress * 100)}%</strong></div>
                   <div className="bar tall"><div className="bar-fill" style={{ transform: `scaleX(${progress})` }} /></div>
                   <dl>
-                    <div><dt>{t("newhaven.refine.rateLabel")}</dt><dd>{t("newhaven.refine.rate").replace("{n}", formatNum(rate))}</dd></div>
+                    {/* claude:2026-12-05T08:30:46+01:00 — 1.5 P2: „Ausstoß" zählt Stück, nicht Durchläufe
+                        (Festmahle liefern 2–4 je Durchlauf); für alle 1-Stück-Rezepte dieselbe Zahl wie bisher.
+                        claude:2026-12-05T08:59:57+01:00 — E6: Stück/h = Durchläufe/h DIESES Rezepts × Stück je Durchlauf;
+                        gesperrt ⇒ Vorschau „ab Stufe III", unmöglich ⇒ Platzhalter. Gebremste Rezepte
+                        erklären sich per Tooltip (kein zusätzliches Rasterfeld). */}
+                    <div>
+                      <dt>{t("newhaven.refine.rateLabel")}</dt>
+                      <dd title={slowed ? t("newhaven.refine.slowNote").replace("{r}", formatNum(recipeRuns)) : undefined}>
+                        {runsKnown
+                          ? t("newhaven.refine.rate").replace("{n}", formatNum(recipeRuns * output.min))
+                          : previewRuns > 0 && previewLevel !== null
+                            ? t("newhaven.refine.ratePreview").replace("{r}", formatNum(previewRuns * output.min)).replace("{n}", roman(previewLevel))
+                            : "—"}
+                      </dd>
+                    </div>
                     <div><dt>{t("newhaven.refine.producedLabel")}</dt><dd>{formatNum(slot?.produced ?? 0)}</dd></div>
                     <div><dt>{t("newhaven.refine.supply")}</dt><dd>{formatNum(supplyCycles)} {t("newhaven.refine.cycles")}</dd></div>
                   </dl>
                 </section>
 
-                <p className={`nh-refinery-note${stalled ? " is-stalled" : ""}`}>
-                  <b>{stalled ? "!" : "✓"}</b>
-                  <span>{stalled ? t("newhaven.refine.waitingForInput") : t("newhaven.refine.available")}</span>
-                </p>
+                {/* claude:2026-12-05T08:30:46+01:00 — 1.5 P2: gesperrtes/unmögliches Rezept ⇒ der
+                    Hinweis nennt Stufe bzw. Grund (Vorrang vor „fehlt eine Zutat"). */}
+                {selectedNote ? (
+                  <p className="nh-refinery-note is-locked">
+                    <b>!</b>
+                    <span>{selectedNote}</span>
+                  </p>
+                ) : (
+                  <p className={`nh-refinery-note${stalled ? " is-stalled" : ""}`}>
+                    <b>{stalled ? "!" : "✓"}</b>
+                    <span>{stalled ? t("newhaven.refine.waitingForInput") : t("newhaven.refine.available")}</span>
+                  </p>
+                )}
               </>
             ) : <p className="muted nh-refinery-empty">{t("newhaven.refine.empty")}</p>}
           </article>
@@ -681,7 +872,7 @@ function RefineModal({
           <div>
             {onManage && <button type="button" className="btn-iron" onClick={onManage}>{t("newhaven.refine.manage")}</button>}
             <button type="button" className="btn-iron btn-iron--danger" disabled={!slot} onClick={() => applyRecipe(null)}>{t("newhaven.refine.stop")}</button>
-            <button type="button" className="btn-iron" disabled={!selected || selectedIsActive} onClick={() => selected && applyRecipe(selected.id)}>
+            <button type="button" className="btn-iron" disabled={!selected || selectedIsActive || selectedEntry?.status !== "ok"} onClick={() => selected && applyRecipe(selected.id)}>
               {selectedIsActive ? t("newhaven.refine.active") : slot ? t("newhaven.refine.change") : t("newhaven.refine.choose")}
             </button>
           </div>

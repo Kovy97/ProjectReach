@@ -536,6 +536,44 @@
   white-space: nowrap;
 }
 
+/* claude:2026-12-05T08:30:12+01:00 — 1.5 P1b: volle Spur, aber falscher Stil. Warnfarbe aus dem bestehenden System (--danger / Schrift wie .btn-iron--danger), Stil-Symbole
+   links, kein Glühen. */
+.pet-field-pity-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: 2px;
+  padding: 7px 10px;
+  border: 1px solid var(--danger);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: rgba(168, 90, 82, 0.14);
+  color: #e8a08a;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm, var(--fs-xs));
+  font-weight: 600;
+  line-height: 1.4;
+}
+.pet-field-pity-warn-icons {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pet-field-pity-warn-icon {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.pet-field-pity-warn-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+.pet-field-pity-warn-arrow {
+  color: #e8a08a;
+  font-weight: 700;
+}
+
 /* claude:2026-10-30T18:06:00+01:00 — Stil-Hinweis unter dem Spur-Balken. */
 .pet-field-pity-note {
   font-family: var(--font-body);

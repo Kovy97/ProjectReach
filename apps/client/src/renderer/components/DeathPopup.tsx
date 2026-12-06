@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { content } from "@hearthforge/content";
-import { SLAYER_RETRY_MAX_DEATHS } from "@hearthforge/engine"; // claude:2026-10-31T13:00:41+01:00 — Slayer-Neuversuch
+import { SLAYER_RETRY_MAX_DEATHS, prestigeForcedPending } from "@hearthforge/engine"; // claude:2026-10-31T13:00:41+01:00 — Slayer-Neuversuch
 import { useGameState } from "../game/GameContext";
 import type { GameState } from "@hearthforge/shared"; // claude:2026-10-31T14:12:00+01:00
 import { useI18n } from "../i18n";
@@ -112,6 +112,8 @@ export function DeathPopup(): JSX.Element {
     });
   }, [visible, deadMonsterId]);
 
+  // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): ein Tod, der den erzwungenen Aschesturz auslöst, wird vom Sturz-Bildschirm erzählt (kein zweites Popup).
+  if (prestigeForcedPending(state)) return <></>;
   if (!visible || !deadMonsterId) return <></>;
 
   const monster = content.monsters[deadMonsterId];

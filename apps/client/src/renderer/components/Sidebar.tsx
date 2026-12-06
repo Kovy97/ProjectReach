@@ -2,8 +2,10 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"; 
 import { createPortal } from "react-dom";
 import { getSidebarPages } from "../navigation";
 import { SidebarEstates } from "./SidebarEstates";
-import { prestigeNavVisible } from "../util/prestigeNav";
+import { prestigeNavLocked } from "../util/prestigeNav"; // claude:2026-12-05T08:26:27+01:00 — 1.5: Altar ab Spielstart, gesperrt dargestellt aber anklickbar
 import { PrestigeRespecGlow, PrestigeRespecRibbon } from "./PrestigeRespecRibbon"; // claude:2026-10-31T14:58:54+01:00 — 1.4.2 Narben-Rückgabe
+import { PetPatchRibbon } from "./PetPatchNotice"; // claude:2026-12-05T11:37:20+01:00 — 1.5 Begleiter-Umbau
+import { respecVouchersPending } from "@hearthforge/engine"; // claude:2026-12-05T11:37:20+01:00
 import { getSidebarIcon } from "../sidebarIcons";
 import { getSkillIcon } from "../skillIcons";
 import { useGameControl, useGameSelector, useGameState, tupleEquals } from "../game/GameContext";
@@ -46,13 +48,14 @@ export function Sidebar({ activePageId, onNavigate }: SidebarProps): JSX.Element
   const { t } = useI18n();
   // claude:2026-10-18T14:00:00+02:00 — Scherbenaltar-Eintrag erst sichtbar, wenn das Ziel erreichbar ist
   // (Kapitel 21 eingelöst oder schon ein Aufstieg); Frühspieler sehen ihn nicht.
-  const showPrestige = useGameSelector(prestigeNavVisible);
+  const altarLockedNav = useGameSelector((s) => prestigeNavLocked(s, content)); // claude:2026-12-05T08:26:27+01:00 — 1.5 (E3): vorher `prestigeNavVisible` (erst ab Kapitel 21 klickbar)
   // claude:2026-10-31T16:34:28+01:00 — Ideen-Welle 1.4.2: Scherbenaltar vor der Freischaltung grau und gesperrt statt unsichtbar (Tooltip nennt die Voraussetzung).
   const pages = getSidebarPages();
   const altarSkills99 = useGameSelector((s) => prestigeUnlock(s, content).skills99);
   const altarRequired = useGameSelector((s) => prestigeUnlock(s, content).required);
   // claude:2026-10-31T14:58:54+01:00 — 1.4.2 Narben-Rückgabe: Band und Glut am Altar-Knopf, bis „Verstanden“ (Boolean-Selektor, kein Re-Render je Tick).
   const respecPending = useGameSelector(prestigeRespecPending);
+  const petPatchPending = useGameSelector(respecVouchersPending); // claude:2026-12-05T11:37:20+01:00 — 1.5: Band „Begleiter überarbeitet“ bis „Verstanden“ am Altar
 
   // Local collapse state for combat sub-skills
   const [combatOpen, setCombatOpen] = useState(false);
@@ -385,18 +388,19 @@ export function Sidebar({ activePageId, onNavigate }: SidebarProps): JSX.Element
           const skillLevel = page.skillId !== undefined ? skillLevelGate[1 + pageIdx] ?? null : null;
 
           // claude:2026-10-31T14:58:54+01:00 — 1.4.2 Narben-Rückgabe: über dem Scherbenaltar-Knopf das Glut-Band, im Knopf der Glut-Schein.
-          const altarLocked = page.id === "prestige" && !showPrestige;
+          const altarLocked = page.id === "prestige" && altarLockedNav; // claude:2026-12-05T08:26:27+01:00
           const lockedText = altarLocked ? t("hub.altar.locked").replace("{a}", String(altarSkills99)).replace("{b}", String(altarRequired)) : "";
           const respecHere = page.id === "prestige" && respecPending && !altarLocked;
           return (
             <Fragment key={page.id}>
             {respecHere && <PrestigeRespecRibbon onNavigate={onNavigate} />}
+            {/* claude:2026-12-05T11:37:20+01:00 — 1.5: Begleiter-Hinweis über dem Altar-Knopf (auch bei gesperrtem Altar, der seit 1.5 anklickbar ist); nie doppelt mit dem 1.4.2-Band. */}
+            {page.id === "prestige" && petPatchPending && !respecHere && <PetPatchRibbon onNavigate={onNavigate} />}
             <button
               /* codex:2026-09-10T10:23:09+02:00 — Level-less destinations reclaim their
                  entire name slot; accessible labels retain levels/activity in compact mode. */
               className={`sb-skill-btn ds-button${skillLevel !== null ? " sb-skill-btn--has-level" : ""}${isActive ? " active" : ""}${isRunning ? " sb-skill-btn--running" : ""}${respecHere ? " sb-skill-btn--respec" : ""}${altarLocked ? " sb-skill-btn--locked" : ""}`}
-              onClick={altarLocked ? undefined : () => onNavigate(page.id)}
-              aria-disabled={altarLocked || undefined}
+              onClick={() => onNavigate(page.id)} /* claude:2026-12-05T08:26:27+01:00 — 1.5: auch gesperrt anklickbar (Narben-Vorschau) */
               aria-current={isActive ? "page" : undefined}
               aria-label={`${t(page.label)}${skillLevel !== null ? `. ${t("sidebar.level")} ${skillLevel}/99` : ""}${isRunning ? `. ${t("sidebar.activityRunning").replace("{skill}", t(page.label))}` : ""}${respecHere ? `. ${t("prestige.respec.band")}` : ""}${altarLocked ? `. ${lockedText}` : ""}`}
               data-guide-id={`sidebar.${page.id}`}

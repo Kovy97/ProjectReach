@@ -1278,6 +1278,9 @@ body .item-cell.rarity-mythic {
 }
 
 /* Werkzeug-Hinweis: volle Breite, kleiner & gedämpft (kein Chip-Look, da längerer Satz) */
+/* claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: erfüllte Werkzeug-Anforderung in Erfolgsfarbe. */
+/* claude:2026-12-06T12:20:22+01:00 — Sichtprüfung: Selektor verschärft, sonst gewinnt das spätere .itip-tool-hint (gleiche Spezifität). */
+.itip-tool-hint.itip-tool-hint--met { color: var(--boost); }
 .itip-tool-hint {
   align-self: stretch;
   color: var(--muted);

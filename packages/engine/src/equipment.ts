@@ -74,6 +74,18 @@ export function meetsRequirements(state: GameState, item: ItemDef): boolean {
 }
 
 /**
+ * claude:2026-11-06T18:12:57+01:00 — Hotfix 1.4.2.3 (Spieler-Report „Äxte hängen an Angriff, kein anderes Werkzeug“):
+ * Für die WERKZEUG-Wirkung genügt alternativ die Stufe des Werkzeug-Berufs in Höhe der höchsten Anforderung
+ * (Gottheisen-Axt: Angriff 99 ODER Holzfällen 99). Als Waffe gilt weiter `meetsRequirements`. Niemand verliert etwas.
+ */
+export function meetsToolRequirements(state: GameState, item: ItemDef): boolean {
+  if (meetsRequirements(state, item)) return true;
+  if (!item.tool || !item.requirements) return false;
+  const need = Math.max(0, ...Object.values(item.requirements).map((v) => v ?? 0));
+  return levelFromXp(state.skills[item.tool.skill]?.xp ?? 0) >= need;
+}
+
+/**
  * Rüstet ein Item aus dem Inventar aus. Tauscht ein bereits getragenes Item im
  * selben Slot zurück ins Inventar. Prüft Typ & Skill-Anforderungen.
  */
@@ -172,7 +184,7 @@ export function equipTool(
 ): EquipResult {
   const item = content.items[itemId];
   if (!item || !item.tool) return { ok: false, reason: "Nicht ausrüstbar" };
-  if (!meetsRequirements(state, item)) {
+  if (!meetsToolRequirements(state, item)) { // claude:2026-11-06T18:12:57+01:00 — 1.4.2.3 Werkzeug-Beruf genügt
     return { ok: false, reason: "Skill-Anforderung nicht erfüllt" };
   }
   // claude:2026-10-17T21:00:00+02:00 Zielwahl: ausdruecklich genannter Werkzeug-Slot > erster freier Slot >

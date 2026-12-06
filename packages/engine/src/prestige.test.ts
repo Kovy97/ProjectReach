@@ -311,8 +311,14 @@ describe("Aufstieg", () => {
             paragonBest: 37,
             gold: 1_234_567,
           },
+          // claude:2026-12-05T09:16:45+01:00 — SAVE 105: Modus/Aschegebunden/„durch Tod beendet“ des beendeten Durchgangs.
+          runMode: "normal",
+          ashbound: false,
+          endedByDeath: false,
         },
       ],
+      runMode: "normal", // claude:2026-12-05T09:16:45+01:00 — SAVE 105: der nächste Durchgang behält ohne Wahl den bisherigen Modus
+      ashbound: false,
     });
   });
 

@@ -1,0 +1,5 @@
+=== TITEL ===
+Grim Reach 1.4.2.3 - Hotfix
+
+=== TEXT (BBCode) ===
+[p]Chasseurs,[/p][p]deux nouveaux correctifs tirés de vos signalements :[/p][list][*][p][b]Dégâts des compagnons :[/b] les compagnons qui infligent une part des PV de l'ennemi ne grandissent plus sans limite. Ils comptent désormais au plus 150× ton coup le plus fort comme PV de l'ennemi. Contre la plupart des ennemis, rien ne change. Dans La Tour du Paragon et contre les boss de raid les plus coriaces, ce sont maintenant tes propres dégâts qui fixent la limite, ton équipement compte donc à nouveau. Ta progression dans la tour et tout ce que tu y as gagné te restent. Une refonte plus large des compagnons suivra dans une prochaine mise à jour.[/p][/*][*][p][b]Haches :[/b] les haches sont à la fois arme et outil, elles demandaient donc de l'Attaque. Comme outil de Bûcheronnage, le même niveau en Bûcheronnage suffit désormais : une hache qui demande Attaque 60 fonctionne aussi avec Bûcheronnage 60. Pour combattre avec, il te faut toujours l'Attaque.[/p][/*][/list][p][b]Merci pour chaque signalement. Continuez comme ça ![/b][/p]

@@ -544,6 +544,9 @@
 }
 
 .dungeon-loot-chip {
+  /* claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: Beutezeile brach nicht um und wurde abgeschnitten. */
+  flex-wrap: wrap;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -555,11 +558,17 @@
   color: var(--muted);
 }
 
-.dungeon-loot-chip:not(.undiscovered) {
+.dungeon-loot-chip {
   cursor: pointer;
 }
 
-.dungeon-loot-chip:not(.undiscovered):hover {
+/* claude:2026-12-05T08:43:08+01:00 — 1.5 (P3/E4): ungefundene Beute echtes Symbol, nur gedämpft; Anforderungs-Chips mit Zeilenumbruch erlaubt. */
+.dungeon-loot-preview .drop-icon-unfound {
+  opacity: 0.62;
+  filter: saturate(0.55);
+}
+.dungeon-loot-chip.undiscovered .dungeon-loot-type { opacity: 0.8; }
+.dungeon-loot-chip:hover {
   border-color: var(--gold, #d8b870);
 }
 
@@ -3142,6 +3151,12 @@
 .fighter-effects-overlay .effect-badge {
   background: rgba(8, 6, 4, 0.72);
 }
+/* claude:2026-12-05T15:40:00+01:00 — 1.5 S1: Die Nameplate (z-index 5) deckt den oberen Szenenrand samt Eigenschafts-Chips ab; der Chip-Stapel lag dahinter und ließ sich
+   nicht überfahren (Tooltip unerreichbar). Jetzt unterhalb der Plakette und darüber gelegt. */
+.fighter-effects-overlay {
+  top: 148px;
+  z-index: 6;
+}
 
 .effect-badge {
   font-size: var(--fs-xl);
@@ -3149,6 +3164,20 @@
   border-radius: 10px;
   background: var(--slot);
   border: 1px solid var(--border-bright);
+}
+
+/* claude:2026-12-05T08:29:54+01:00 — 1.5 P1 (Spieler-Wunsch „Tooltip am Debuff“): das Overlay selbst ist pointer-events:none (klickt nicht in die Szene), die Chips
+   fangen das Überfahren wieder ein. Der Tooltip hat feste Breite und tabellarische Ziffern, damit er beim Tick-Update nicht flackert oder springt. */
+.fighter-effects-overlay .effect-badge-tip {
+  pointer-events: auto;
+  cursor: help;
+}
+.ct-tip.status-tip {
+  width: 240px;
+  font-variant-numeric: tabular-nums;
+}
+.ct-tip.status-tip .ct-tip-desc:last-child {
+  color: var(--muted);
 }
 
 /* ─── Kampf-Log-Panel ────────────────────────────────────────
@@ -6061,8 +6090,15 @@
   .battle-main.dock-collapsed,
   .battle-main.record-collapsed {
     grid-template-columns: clamp(300px, var(--battle-loadout-w, 300px), 36cqw) minmax(0, 1fr);
-    grid-template-rows: minmax(240px, 1fr) clamp(200px, 42%, 380px);
+    /* claude:2026-12-06T13:32:01+01:00 — 1.5 Chef-Quiz 06.12.: bei 1366×768 blieb dem Kampfprotokoll praktisch keine Höhe (Dock 240 px Minimum + Record 200 px mit Titel, Tabs und Sitzungsfuß). Record bekommt mehr Anteil, das Dock scrollt intern. */
+    grid-template-rows: minmax(190px, 1fr) clamp(250px, 54%, 400px);
   }
+  /* claude:2026-12-06T13:32:01+01:00 — 1.5 Chef-Quiz 06.12.: Titel kompakter, Sitzungsfuß einzeilig ohne eigene Überschrift (Zeilen bleiben im Tooltip), damit die Logzeilen Platz haben. */
+  .battle-log-panel .battle-record-title { margin-bottom: 4px; padding: 2px 2px 5px; }
+  .battle-record-session { margin-top: 4px; padding-top: 4px; }
+  .battle-record-session .cl-title { display: none; }
+  .battle-record-session .cl-session-row { grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 2px 6px; }
+  .battle-log { min-height: 96px; }
   .battle-main.dock-collapsed { grid-template-rows: 44px minmax(0, 1fr); }
   .battle-main.record-collapsed { grid-template-rows: minmax(0, 1fr) 44px; }
   .battle-main.dock-collapsed.record-collapsed {
@@ -6823,4 +6859,13 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-align: center;
+}
+
+/* claude:2026-12-06T13:12:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Zonenkarte mit Slayer-Ziel-Badge UND Champion-/Spuren-Badge: beide lagen übereinander (links oben bzw. mittig oben).
+   Das Champion-/Spuren-Badge rutscht unter das Ziel-Badge, linksbündig im selben Stapel wie `.monster-card-tl-stack`. Ohne Ziel-Badge bleibt alles wie bisher. */
+.zone-card .slayer-target-badge ~ .zone-card-elite-badge,
+.zone-card .slayer-target-badge ~ .zone-card-tracks-badge {
+  top: 46px;
+  left: 10px;
+  transform: none;
 }

@@ -3,8 +3,8 @@ import { join } from "node:path";
 import appIcon from "../../resources/icon.png?asset";
 import { registerSaveHandlers } from "./saves";
 import { registerZoneMapHandlers } from "./zonemaps";
-import { borderlessBounds, readWindowModeSync, registerWindowHandlers } from "./window";
-import type { WindowMode } from "./window";
+import { borderlessBounds, readWindowModeSync, readWindowStartSync, registerWindowHandlers, trackWindowBounds } from "./window"; // claude:2026-12-05T08:24:47+01:00 — + Fenster merken (1.5)
+import type { WindowMode, WindowStart } from "./window";
 import { enableSteamOverlay, initSteam, registerSteamHandlers } from "./steam";
 import { registerShellHandlers } from "./shell";
 import { registerBugReportHandlers } from "./bugReport";
@@ -40,6 +40,9 @@ function createWindow(): void {
   // Scene-Builder-EXE: IMMER klassisch windowed 1920×1080 (Werkzeug-Fenster, keine gespeicherte
   // Fullscreen-Präferenz lesen/anwenden).
   const windowMode: WindowMode = __SCENE_BUILDER_BUILD__ ? "windowed" : readWindowModeSync(isDev);
+  // claude:2026-12-05T08:24:47+01:00 — 1.5: zuletzt genutzter Monitor/Position/Größe (null = Start wie bisher: Erststart,
+  // Scene-Builder, kaputte Datei oder der Monitor ist nicht mehr angeschlossen).
+  const start: WindowStart | null = __SCENE_BUILDER_BUILD__ ? null : readWindowStartSync({ width: 1360, height: 720 });
 
   // Basis-Optionen gelten für ALLE Modi — inkl. der 1920×1080-Renderfläche als Fallback-Größe:
   // in "fullscreen" sind das die Bounds, zu denen man beim Verlassen von Vollbild zurückkehrt
@@ -72,13 +75,25 @@ function createWindow(): void {
 
   if (windowMode === "fullscreen") {
     windowOptions.fullscreen = true;
+    // claude:2026-12-05T08:24:47+01:00 — 1.5: Vollbild auf dem zuletzt genutzten Monitor. Nur die Position wird gesetzt
+    // (zentriert auf dessen Arbeitsfläche); die Größe bleibt die 1920×1080-Inhaltsfläche von oben, damit sich die
+    // Innen-/Außenmaße nicht vermischen. Ohne gespeicherten Zustand exakt wie bisher.
+    if (start) {
+      windowOptions.x = Math.round(start.workArea.x + Math.max(0, (start.workArea.width - 1920) / 2));
+      windowOptions.y = Math.round(start.workArea.y + Math.max(0, (start.workArea.height - 1080) / 2));
+    }
   } else if (windowMode === "borderless") {
     windowOptions.frame = false;
-    Object.assign(windowOptions, borderlessBounds());
+    Object.assign(windowOptions, borderlessBounds(start));
   }
   // "windowed": keine weiteren Overrides — windowOptions ist bereits exakt das heutige Fenster.
 
   const win = new BrowserWindow(windowOptions);
+  // claude:2026-12-05T08:24:47+01:00 — 1.5: Fenstermodus: gespeicherte Außenmaße exakt setzen (setBounds = Außenmaße,
+  // passend zu getNormalBounds beim Speichern; über den Konstruktor wären es wegen useContentSize Innenmaße und das
+  // Fenster würde bei jedem Start um den Rahmen wachsen). Noch unsichtbar (show:false), daher kein Springen.
+  if (windowMode === "windowed" && start) win.setBounds(start.bounds);
+  if (windowMode !== "borderless" && !__SCENE_BUILDER_BUILD__) trackWindowBounds(win, start, windowMode === "fullscreen"); // claude:2026-12-05T15:19:14+01:00 — Vollbild-Start: eigene Größe beim Verlassen wiederherstellen
 
   if (devUrl) {
     win.loadURL(devUrl);
@@ -100,7 +115,18 @@ function createWindow(): void {
   }
 
   // Start-Polish (Perf-Audit 2026-07-22): erst beim ersten gerenderten Frame zeigen.
-  win.once("ready-to-show", () => win.show());
+  // claude:2026-12-05T08:24:47+01:00 — 1.5: Fenstermodus mit gespeichertem Zustand: Maße vor dem Zeigen noch einmal setzen
+  // (Windows skaliert beim ersten Platzieren auf einem Monitor mit anderer Skalierung teils um), dann maximieren oder zeigen.
+  win.once("ready-to-show", () => {
+    if (windowMode === "windowed" && start) {
+      win.setBounds(start.bounds);
+      if (start.maximized) {
+        win.maximize(); // zeigt das Fenster
+        return;
+      }
+    }
+    win.show();
+  });
 
   // [DIAG] Renderer-Konsole + fehlgeschlagene Ressourcen in die Main-Konsole spiegeln —
   // NUR im Dev (Perf-Audit 2026-07-22: im Prod ist das ein IPC pro Log-Zeile, reines Rauschen).

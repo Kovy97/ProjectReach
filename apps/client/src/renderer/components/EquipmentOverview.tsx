@@ -1,8 +1,8 @@
 import { gameAlert } from "../components/GameAlert";
 import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { content } from "@hearthforge/content";
-import { activeSets, computeStats, equipItem, equipTool, unequipItem } from "@hearthforge/engine";
-import type { EquipSlot, LocalizedString, SetDef } from "@hearthforge/shared";
+import { activeSets, computeStats, equipItem, equipTool, heavyHitDamping, unequipItem } from "@hearthforge/engine"; // claude:2026-12-05T14:56:12+01:00 — +heavyHitDamping
+import type { EquipSlot, GameState, LocalizedString, SetDef } from "@hearthforge/shared";
 import {
   ATTRIBUTES,
   CRIT_CHANCE_CAP,
@@ -10,6 +10,9 @@ import {
   DEFENSE_MITIGATION_MAX,
   DODGE_CAP,
   EQUIP_SLOT_LABELS,
+  HEAVY_HIT_DAMPING_MAX,
+  HEAVY_HIT_DAMPING_PER_LEATHER,
+  HEAVY_HIT_DAMPING_PER_PLATE,
   TEMPO_REDUCTION_CAP,
   isToolSlot,
 } from "@hearthforge/shared";
@@ -367,6 +370,25 @@ function spellReserveDesc(stats: ReturnType<typeof computeStats>, t: TFn): strin
     .replace("{shieldPct}", String(Math.round(stats.spellReserveWardRegenBonus * 100)));
 }
 
+/**
+ * claude:2026-12-05T14:56:12+01:00 — Update 1.5 „Wuchtdämpfung“ (engine/heavy-hit.ts): eine Kampfwert-Zeile, sobald Platten- oder
+ * Lederteile getragen werden. Wert = der Anteil, den die Engine wirklich anwendet (0 % mit Magiewaffe oder Schild, der Tooltip sagt
+ * warum); die Zahlen im Text kommen aus den shared-Konstanten. Geteilt von CombatStatsPanel und CombatStatsPanelGrouped.
+ */
+function heavyHitRow(state: GameState, stats: ReturnType<typeof computeStats>, t: TFn): StatRow | null {
+  const h = heavyHitDamping(state, content, stats.style);
+  if (h.plate + h.leather === 0) return null;
+  const pct = (v: number): string => String(Math.round(v * 100));
+  let desc = t("statdesc.heavyHit")
+    .replace("{threshold}", pct(h.threshold))
+    .replace("{plate}", pct(HEAVY_HIT_DAMPING_PER_PLATE))
+    .replace("{leather}", pct(HEAVY_HIT_DAMPING_PER_LEATHER))
+    .replace("{max}", pct(HEAVY_HIT_DAMPING_MAX));
+  if (stats.style === "magic") desc += ` ${t("statdesc.heavyHitMagic")}`;
+  else if (h.shield) desc += ` ${t("statdesc.heavyHitShield")}`;
+  return [t("stat.heavyHit"), `${pct(h.damping)}%`, desc, "mitigation"];
+}
+
 /** Kampfwerte-Panel (linke+rechte Stat-Spalte + Set-Boni). Reiner Display-Block. */
 export function CombatStatsPanel(): JSX.Element {
   const { t, tr } = useI18n();
@@ -423,6 +445,8 @@ export function CombatStatsPanel(): JSX.Element {
   if (stats.blockChance > 0) {
     rightCombat.push([t("stat.block"), `${Math.round(stats.blockChance * 100)}%`, t("statdesc.block"), "block"]);
   }
+  const heavyHit = heavyHitRow(state, stats, t); // claude:2026-12-05T14:56:12+01:00 — Wuchtdämpfung (Update 1.5)
+  if (heavyHit) rightCombat.push(heavyHit);
   if (stats.maxWard > 0) {
     rightCombat.push([t("stat.wardPool"), formatStat(stats.maxWard), t("statdesc.wardPool"), "wardPool"]);
     const wardRegenPct = (stats.wardRegenPerSec / stats.maxWard) * 100;
@@ -547,7 +571,7 @@ type StatRow = [label: string, value: string, desc: string, iconKey?: string];
 function StatGroup({ title, rows }: { title: string; rows: StatRow[] }): JSX.Element {
   const rowCount = Math.min(Math.max(rows.length, 1), 6);
   return (
-    <div className={`cs-tab-stat-group cs-tab-w${rowCount}`}>
+    <div className={`cs-tab-stat-group cs-tab-w${rowCount}`} style={{ ["--cs-rows" as string]: rows.length }}> {/* claude:2026-12-06T12:56:26+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Zeilenzahl für die Mindesthöhe (Werte-Reiter bei 1366x768 nicht quetschen); nur Custom Property, kein flex-Override */}
       <SectionHeading title={title} />
       <div className="cs-combat-grid cs-tab-stat-grid-1col">
         <div className="cs-combat-col">
@@ -608,6 +632,8 @@ export function CombatStatsPanelGrouped(): JSX.Element {
     ],
   ];
   if (stats.blockChance > 0) defensive.push([t("stat.block"), `${Math.round(stats.blockChance * 100)}%`, t("statdesc.block"), "block"]);
+  const heavyHit = heavyHitRow(state, stats, t); // claude:2026-12-05T14:56:12+01:00 — Wuchtdämpfung (Update 1.5)
+  if (heavyHit) defensive.push(heavyHit);
   if (stats.maxWard > 0) {
     defensive.push([t("stat.wardPool"), formatStat(stats.maxWard), t("statdesc.wardPool"), "wardPool"]);
     const wardRegenPct = (stats.wardRegenPerSec / stats.maxWard) * 100;

@@ -162,8 +162,9 @@ export const navigation: NavSection[] = [
       // früheren Platz in der Top Bar ein.
       // claude:2026-10-18T14:00:00+02:00 — Scherbenaltar (Prestige „Der Aschesturz", 1.3 Welle D). Platz: Sektion
       // „other" direkt über Statistik, weil es eine Meta-Seite über den ganzen Durchgang ist (kein Skill, kein
-      // Ort) und die Skill-Liste mit 20+ Zeilen nicht noch länger wird; erscheint in der Sidebar nur, wenn
-      // Kapitel 21 eingelöst ist ODER schon ein Aufstieg stattfand (Filter in Sidebar.tsx, `prestigeNavVisible`).
+      // Ort) und die Skill-Liste mit 20+ Zeilen nicht noch länger wird.
+      // claude:2026-12-05T08:41:01+01:00 — Update 1.5 (E3): steht seit Spielstart in der Leiste, gesperrt dargestellt und doch anklickbar, bis die
+      // Voraussetzungen erfüllt sind (Sidebar.tsx/SidebarClassic.tsx, `prestigeNavLocked`; Hub-Karte weiter über `prestigeNavVisible`).
       // Die Ziffern-Hotkeys (1 bis 9) bleiben unberührt, der Eintrag steht weit hinter Platz 9.
       // Emoji-Fallback 🕯️ bis `sidebaricon_prestige.webp` liegt (Auto-Discovery, sidebarIcons.ts).
       { id: "prestige", label: "nav.prestige", icon: "🕯️", view: "prestige" },

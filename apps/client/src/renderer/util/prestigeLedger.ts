@@ -1,5 +1,6 @@
 import type { PrestigePointsLedger } from "@hearthforge/engine";
-import { formatNum } from "./format";
+import { HARDMODE_SCARS_MULT } from "@hearthforge/shared";
+import { formatNum, formatPct1 } from "./format";
 
 // claude:2026-10-18T20:30:00+02:00 — Gemeinsame Zeilen der Narben-Aufschlüsselung (Prestige Welle E2): Altar-Vorschau
 // und Bilanz-Fenster lesen dieselben Zeilen mit denselben Texten (`prestige.points.<key>`).
@@ -39,6 +40,15 @@ export function buildLedgerRows(ledger: PrestigePointsLedger, t: (key: string) =
     });
   });
   if (firstOnce < 0) pushFactor();
+  // claude:2026-12-06T12:55:31+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Hardmode-Zuschlag als eigene Zeile, damit die Summe aufgeht (Basis + Gold + Zuschlag).
+  if (ledger.fromHardmode > 0) {
+    rows.push({
+      key: "hardmode",
+      label: t("altar.src.hardBonus").replace("{pct}", formatPct1(HARDMODE_SCARS_MULT - 1)),
+      value: ledger.fromHardmode,
+      kind: "line",
+    });
+  }
   rows.push({ key: "total", label: t("prestige.points.total"), value: ledger.total, kind: "total" });
   return rows;
 }

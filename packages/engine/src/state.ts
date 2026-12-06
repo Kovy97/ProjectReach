@@ -188,6 +188,10 @@ export function createGame(
     pinnedRecipes: [],
     // claude:2026-10-31T16:08:21+01:00 — Warteschlangen-Vorlagen (1.4.2, SAVE 103): drei leere Plätze. Verben nur über engine/queueTemplates.ts.
     queueTemplates: emptyQueueTemplates(),
+    // claude:2026-12-05T10:31:56+01:00 — SAVE 106 (1.5): neue Spiele bekommen keine Neuverteilungs-Gutscheine (nur Stände von vor 1.5).
+    respecVouchers: null,
+    // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test, Chef 06.12.): neue Spiele haben keinen alten Turm-Startpunkt, also keinen Hinweis.
+    towerReworkNotice: null,
   };
 
   // Start-Ausrüstung an den gewählten Stil koppeln und sofort ausrüsten, damit der
@@ -252,6 +256,10 @@ export function createGame(
       }
     }
   }
+
+  // claude:2026-12-05T09:16:45+01:00 — SAVE 105 (Update 1.5): Moduswahl der Charaktererstellung für den ersten Durchgang (fehlt ⇒ normal, nicht aschegebunden).
+  if (creation.runMode === "hard") state.prestige.runMode = "hard";
+  if (creation.ashbound === true) state.prestige.ashbound = true;
 
   // Starterbesitz als „entdeckt" markieren (SAVE 58): deckt auch die DIREKT ausgerüstete
   // Startwaffe/-rüstung ab (die nie durch addItem lief). RNG-frei → determinismus-neutral.

@@ -10,6 +10,9 @@ import { QUEUE_TEMPLATE_MAX_ENTRIES, SAVE_VERSION, makeFightQueueEntry } from "@
 import { createGame, enqueueAction, enqueueFight, loadQueueTemplate, saveQueueTemplate } from "@hearthforge/engine";
 import { deserialize, serialize } from "./index";
 import { erwarteSave103Flaechen } from "./save103-test-helper";
+import { erwarteSave106Flaechen } from "./save106-test-helper"; // claude:2026-12-05T10:49:22+01:00 — SAVE 106
+import { erwarteSave107Flaechen } from "./save107-test-helper"; // claude:2026-12-06T11:27:59+01:00 — SAVE 107
+import { erwarteSave105Flaechen } from "./save105-test-helper"; // claude:2026-12-05T09:16:45+01:00 — SAVE 105
 
 const VAULT_DIR = join(__dirname, "..", "fixtures", "save-compat");
 const AT = 1_762_300_000_000;
@@ -32,6 +35,9 @@ describe("SAVE 103: Migration < 103 (echtes v102-Fixture)", () => {
     expect(s.queueTemplates).toEqual([null, null, null]);
     const erwartet = structuredClone(raw.state);
     erwarteSave103Flaechen(erwartet);
+    erwarteSave106Flaechen(erwartet, s); // claude:2026-12-05T10:49:22+01:00 — SAVE 106 (1.5): Neuverteilungs-Gutscheine
+    erwarteSave107Flaechen(erwartet); // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test): kein Turm-Hinweis, Startpunkt unverändert
+    erwarteSave105Flaechen(erwartet); // claude:2026-12-05T09:16:45+01:00 — SAVE 105 (1.5): Normalmodus, nicht aschegebunden
     erwartet.version = SAVE_VERSION;
     expect((JSON.parse(serialize(s, raw.savedAt)) as SaveShape).state).toEqual(erwartet);
   });

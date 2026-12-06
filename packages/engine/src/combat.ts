@@ -16,6 +16,7 @@ import type {
   MonsterDef,
   MonsterId,
   PetId,
+  PrestigeForced,
   RaidWeeklyModifierId,
   RngState,
   SetEffectDef,
@@ -23,10 +24,12 @@ import type {
   StatusEffect,
   StatusType,
   WeaponEffect,
+  PetStatusShare, // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: Begleiter-Anteil eines Gegner-Status
 } from "@hearthforge/shared";
 import { clearBossPhase, stopCombat } from "./combat-stop"; // claude:2026-10-26T02:45:00+02:00 — eigenes Modul gegen den Kreis raid ↔ combat
 export { clearBossPhase, stopCombat } from "./combat-stop";
 import { activeArrow, consumeArrow } from "./quiver"; // claude:2026-10-24T18:20:00+02:00 — Köcher/Pfeile (1.4.0 FK)
+import { dampHeavyHit, heavyHitDamping } from "./heavy-hit"; // claude:2026-12-05T14:21:56+01:00 — Wuchtdämpfung (Update 1.5)
 import {
   AUTO_EAT_COOLDOWN_MS,
   AUTO_POTION_COOLDOWN_MS,
@@ -70,6 +73,8 @@ import {
   PET_ABILITY_STATUS_MS,
   PET_STEAL_MIN_LOOT_CHANCE,
   petDotMagnitude,
+  petAverageHit, // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 Variante A (H statt Prozent-LP, 150×-Deckel entfällt)
+  petCritHit, // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E7): Krit-Arten rechnen vom Krit-Treffer
   KILL_COOLDOWN_MS,
   PRE_BOSS_BREATHER_MS,
   MELEE_LIFESTEAL,
@@ -117,6 +122,20 @@ import {
   isCloseWin, // claude:2026-10-31T09:29:00+01:00 — knapper Sieg für `stats.closeWins`; claude:2026-11-01T13:17:00+01:00 Schwelle ≤ 20 % (Chef 01.11.)
 } from "@hearthforge/shared";
 import { nextFloat, nextInt } from "./rng";
+// claude:2026-12-05T09:16:45+01:00 — Hardmode (Update 1.5): Grundskalierung, Eigenschaften, Beute-Faktor; reines Modul ohne Engine-Abhängigkeiten.
+import {
+  applyHardAffixStats,
+  beginHardEncounter,
+  hardAffixEveryNth,
+  hardAffixHealPerHitPct,
+  hardAffixInflict,
+  hardAffixVeiledShield,
+  hardmodeDropMult,
+  hardmodeScaledMonster,
+  isAshbound,
+  isHardmode,
+} from "./hardmode";
+import type { HardScaleScope } from "./hardmode"; // claude:2026-12-05T12:19:26+01:00 — H6: Raid-eigene Hardmode-Skalierung
 import { blessingChance, blessingMult, shrineAmplifiedMult } from "./blessing";
 // Schrein der Stillen (Chef-Entscheid 2026-08-03): verstärkt seit heute AUCH die Kampf-BEUTE-Segen
 // (mistvigil/greed/rotmist) — exakt der bestehende shrineAmplifiedMult-Pfad wie in tick.ts/elites.ts,
@@ -463,6 +482,8 @@ function pushLog(cs: CombatState, event: Omit<CombatEvent, "seq">): void {
 export function startCombat(state: GameState, content: ContentDB, monsterId: MonsterId): boolean {
   const monster = content.monsters[monsterId];
   if (!monster) return false;
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden: solange ein erzwungener Aschesturz aussteht, beginnt kein Kampf (der Tick ruht ohnehin).
+  if (state.prestige?.forced) return false;
   // Slayer-Hard-Block: fehlt das geforderte Slayer-Item, wird der Kampf nicht betreten
   // (UI zeigt „benötigt: <Item>"). Monster ohne Anforderung → immer true (unverändert).
   if (!canFightMonster(state, content, monsterId)) return false;
@@ -524,6 +545,8 @@ export function startCombat(state: GameState, content: ContentDB, monsterId: Mon
     // claude:2026-10-31T13:00:41+01:00 — 1.4.2: Slayer-Neuversuch zählt Tode in Folge über den Neustart hinweg (slayer.ts).
     slayerRetryDeaths: state.combat.slayerRetryDeaths,
   };
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: Grundskalierung + Eigenschaften-Wurf (nur im Hardmode; Normalmodus ohne RNG-Zug, bit-gleich).
+  beginHardEncounter(state, monster, "normal");
   // Ward-Init (Rüstungs-Trinität §1.4): der Stoff-Held startet jeden Kampf mit vollem Ward-Pool
   // (analog hp/mana). computeStats ist rein/deterministisch — der frische Wert deckt auch einen
   // Gear-Wechsel seit dem letzten Kampf ab (sonst bliebe `ward` auf einem veralteten maxWard hängen).
@@ -818,8 +841,69 @@ function hasStatus(effects: StatusEffect[], type: StatusType): boolean {
   return effects.some((e) => e.type === type);
 }
 
+// ── claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (Begleiter-Umbau E4–E6): Anteile eines Gegner-Status ──────────────────────────────
+// Ein Schadens-Status am Gegner ist EINE Instanz (Anzeige, „liegt Gift?“, Glut, Regen-Halbierung …). Legt der Begleiter ihn, läuft sein
+// Anteil getrennt (`StatusEffect.pet`: eigene Magnitude, Dauer, Gift-Stapel bis POISON_MAX_STACKS), der eigene Anteil (Waffe, Pfeil,
+// Verzauberung) behält `magnitude` und bekommt solange seine eigene Restdauer `ownMs`. Ohne Begleiter-Anteil ist alles wie bisher.
+
+/** Läuft der EIGENE Anteil (Waffe/Pfeil/Verzauberung)? Ohne Begleiter-Anteil immer (bit-gleich zur alten Rechnung). */
+function ownShareActive(e: StatusEffect): boolean {
+  return !e.pet || (e.ownMs ?? 0) > 0;
+}
+
+/** Läuft ein Begleiter-Anteil? */
+function petShareActive(e: StatusEffect): e is StatusEffect & { pet: PetStatusShare } {
+  return !!e.pet && e.pet.remainingMs > 0;
+}
+
+/**
+ * Liegt der Status mit EIGENEM Anteil? Für Mechaniken, die nur eigene Status lesen (Seuche, Offene Wunden, Ausbruch, Blutzoll,
+ * Eintreibung): Begleiter-Gift zählt nicht für Seuchen-Stapel (E6). Ohne Begleiter-Anteil = hasStatus.
+ */
+function hasOwnStatus(effects: StatusEffect[], type: StatusType): boolean {
+  return effects.some((e) => e.type === type && ownShareActive(e));
+}
+
+/** Eigene Restdauer eines Status (bei Begleiter-Anteil `ownMs`, sonst die Gesamtdauer). */
+function ownRemainingMs(e: StatusEffect): number {
+  return Math.max(0, e.pet ? (e.ownMs ?? 0) : e.remainingMs);
+}
+
+/** Verlängert den EIGENEN Anteil auf mindestens `ms` (und damit die Gesamtdauer). */
+function extendOwnShare(e: StatusEffect, ms: number): void {
+  e.remainingMs = Math.max(e.remainingMs, ms);
+  if (e.pet) e.ownMs = Math.max(e.ownMs ?? 0, ms);
+}
+
+/** Beendet den EIGENEN Anteil eines Status, der Begleiter-Anteil läuft weiter (Gesamtdauer = seine Restdauer). */
+function dropOwnShare(e: StatusEffect & { pet: PetStatusShare }): void {
+  e.magnitude = 0;
+  e.ownMs = 0;
+  e.remainingMs = e.pet.remainingMs;
+}
+
+/**
+ * Tick-Nachlauf eines Status mit Begleiter-Anteil (nach `remainingMs -= TICK_MS`): beide Anteile laufen ab. Endet der Begleiter-Anteil,
+ * wird der Status wieder ein gewöhnlicher (eigene Restdauer); endet der eigene, bleibt nur der Begleiter (Magnitude 0).
+ */
+function tickStatusShares(e: StatusEffect & { pet?: PetStatusShare }): void {
+  if (!e.pet) return;
+  e.pet.remainingMs -= TICK_MS;
+  const own = (e.ownMs ?? 0) - TICK_MS;
+  if (e.pet.remainingMs <= 0) {
+    delete e.pet;
+    delete e.ownMs;
+    e.remainingMs = Math.max(0, own);
+    return;
+  }
+  if (own <= 0) {
+    e.ownMs = 0;
+    e.magnitude = 0;
+  } else e.ownMs = own;
+}
+
 /** Glut: ein brennendes Ziel nimmt BURN_VULNERABILITY mehr Schaden aus ALLEN Quellen. 1 ohne Brand (bit-identisch). */
-function burnVulnMult(targetEffects: StatusEffect[]): number {
+export function burnVulnMult(targetEffects: StatusEffect[]): number {
   return hasStatus(targetEffects, "burn") ? 1 + BURN_VULNERABILITY : 1;
 }
 
@@ -927,12 +1011,13 @@ function tickElementalSide(cs: CombatState, side: Side, effects: StatusEffect[])
   if (!c) return;
   if (c.freezeImmunityMs > 0) c.freezeImmunityMs = Math.max(0, c.freezeImmunityMs - TICK_MS);
   if (!hasStatus(effects, "frost")) c.frostStacks = 0;
-  if (!hasStatus(effects, "poison")) c.poisonStacks = 0;
+  // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E6): die geteilten Gift-Stapel gehören dem EIGENEN Gift; der Begleiter-Anteil hat eigene.
+  if (!hasOwnStatus(effects, "poison")) c.poisonStacks = 0;
   if (!hasStatus(effects, "burn") && c.emberStacks) c.emberStacks = 0; // claude:2026-10-18T02:00:00+02:00 — Glut-Stapel enden mit dem Brand
 }
 
 /** Aktive Gift-Stapel einer Seite (≥ 1, solange Gift liegt — ein Alt-Save ohne Zähler zählt als 1 Stapel). */
-function poisonStacksOf(cs: CombatState, side: Side): number {
+export function poisonStacksOf(cs: CombatState, side: Side): number {
   return Math.max(1, cs.elemental?.[side]?.poisonStacks ?? 0);
 }
 
@@ -975,7 +1060,7 @@ interface SetCombatFx {
 }
 
 /** Kampf-Kontext je Tick: Set-Effekte + Raid (Wochen-Modifikator, Raum-Boss). */
-interface CombatMods {
+export interface CombatMods {
   set: SetCombatFx | null;
   inRaid: boolean;
   modifier: RaidWeeklyModifierId | null;
@@ -1023,8 +1108,9 @@ function collectSetCombatFx(effects: readonly SetEffectDef[]): SetCombatFx | nul
   return s;
 }
 
+// claude:2026-12-05T08:24:37+01:00 — 1.5 P1: burnVulnMult, poisonStacksOf, combatMods, enemyDotCtx, enemyDotRate, fightingRunBoss und die Typen CombatMods/EnemyDotCtx sind nur zusätzlich exportiert (statusPreview.ts), keine Logikänderung.
 /** claude:2026-10-25T05:40:00+02:00 — Set-Effekte + Raid-Kontext dieses Ticks (rein lesend, kein RNG). */
-function combatMods(state: GameState, content: ContentDB): CombatMods {
+export function combatMods(state: GameState, content: ContentDB): CombatMods {
   const set = collectSetCombatFx(activeSetEffects(state, content));
   const raid = state.combat.dungeonId ? activeRaidFight(state, content) : null;
   if (!set && !raid) return NO_COMBAT_MODS;
@@ -1067,7 +1153,7 @@ function playerDotSetMult(cs: CombatState, type: StatusType, cm: CombatMods): nu
 }
 
 /** Per-Tick-Konstanten der Gegner-DoTs (geteilt von tickEnemyEffects und den Set-Einlösungen). */
-interface EnemyDotCtx {
+export interface EnemyDotCtx {
   vuln: number;
   poisonStacks: number;
   burnPetMult: number;
@@ -1077,7 +1163,7 @@ interface EnemyDotCtx {
   cm: CombatMods;
 }
 
-function enemyDotCtx(
+export function enemyDotCtx(
   state: GameState,
   fx: SpecialEffects,
   monster: MonsterDef | undefined,
@@ -1122,8 +1208,22 @@ function enemyDotCtx(
  * je Sekunde (× gutter/Narbenbuch × Status-vs-Ward). Für frost/shock/void null. Die Faktor-Reihenfolge ist die der alten
  * Inline-Rechnung (bit-identisch ohne Set/Raid).
  */
-function enemyDotRate(cs: CombatState, ctx: EnemyDotCtx, e: StatusEffect): { perSec: number; total: number } | null {
+export function enemyDotRate(cs: CombatState, ctx: EnemyDotCtx, e: StatusEffect): { perSec: number; total: number } | null {
   if (e.type !== "poison" && e.type !== "burn" && e.type !== "bleed") return null;
+  const own = enemyDotOwnRate(cs, ctx, e);
+  // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: ohne Begleiter-Anteil exakt die alte Rechnung (bit-gleich).
+  if (!e.pet) return own;
+  const pet = enemyDotPetRate(ctx, e);
+  return { perSec: (own?.perSec ?? 0) + pet.perSec, total: (own?.total ?? 0) + pet.total };
+}
+
+/**
+ * Rate des EIGENEN Anteils (Waffe, Pfeil, Verzauberung): Magnitude × Gift-Stapel × Glut × Begleiter-Takt-Faktor × Set, dazu gutter,
+ * Narbenbuch und Status-gegen-Ward. null für Nicht-DoTs; 0 je Sekunde, solange nur der Begleiter den Status trägt.
+ */
+function enemyDotOwnRate(cs: CombatState, ctx: EnemyDotCtx, e: StatusEffect): { perSec: number; total: number } | null {
+  if (e.type !== "poison" && e.type !== "burn" && e.type !== "bleed") return null;
+  if (!ownShareActive(e)) return { perSec: 0, total: 0 }; // claude:2026-12-05T10:31:56+01:00 — 1.5 P7
   const petMult = e.type === "burn" ? ctx.burnPetMult : e.type === "bleed" ? ctx.bleedPetMult : 1;
   let perSec = e.magnitude * (e.type === "poison" ? ctx.poisonStacks : 1) * ctx.vuln * petMult;
   const setMult = playerDotSetMult(cs, e.type, ctx.cm); // claude:2026-10-25T05:40:00+02:00 — Set 2/5, Offene Wunden, Geliehenes Feuer
@@ -1131,7 +1231,42 @@ function enemyDotRate(cs: CombatState, ctx: EnemyDotCtx, e: StatusEffect): { per
   return { perSec, total: perSec * ctx.dotMult * ctx.statusVsWardMult };
 }
 
-/** Restschaden eines Gegner-DoTs (Rate × Restdauer) für Eintreibung/Ausbruch/Blutzoll. */
+/**
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E4–E6): Rate des BEGLEITER-Anteils. Magnitude (Koeffizient × H) × eigene Gift-Stapel × Glut ×
+ * Begleiter-Takt-Faktor (Glut-Stapel bzw. ×2 unter 50 %) × Status-gegen-Ward. KEINE Narbenfaust (H enthält sie schon, E4), KEIN `gutter`
+ * (E5, Entscheid E1e) und keine Set-Boni oder Seuchen-/Wunden-Stapel (E6): deine Ausrüstung wirkt auf den Begleiter nur über H.
+ */
+function enemyDotPetRate(ctx: EnemyDotCtx, e: StatusEffect): { perSec: number; total: number } {
+  if (!petShareActive(e)) return { perSec: 0, total: 0 };
+  const petMult = e.type === "burn" ? ctx.burnPetMult : e.type === "bleed" ? ctx.bleedPetMult : 1;
+  const stacks = e.type === "poison" ? Math.max(1, e.pet.stacks) : 1;
+  const perSec = e.pet.magnitude * stacks * ctx.vuln * petMult;
+  return { perSec, total: perSec * ctx.statusVsWardMult };
+}
+
+/**
+ * claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (E9): beide Anteile eines Gegner-DoTs einzeln (für die Status-Vorschau): Rate (`total` = mit allen
+ * Faktoren je Sekunde) und Restdauer je Anteil. `own` null, wenn nur der Begleiter den Status trägt; `pet` null ohne Begleiter-Anteil.
+ * Nicht-DoTs: beide null.
+ */
+export function enemyDotShares(
+  cs: CombatState,
+  ctx: EnemyDotCtx,
+  e: StatusEffect,
+): { own: { total: number; remainingMs: number } | null; pet: { total: number; remainingMs: number; stacks: number } | null } {
+  if (e.type !== "poison" && e.type !== "burn" && e.type !== "bleed") return { own: null, pet: null };
+  const ownRate = ownShareActive(e) ? enemyDotOwnRate(cs, ctx, e) : null;
+  const own = ownRate ? { total: ownRate.total, remainingMs: ownRemainingMs(e) } : null;
+  const pet = petShareActive(e)
+    ? { total: enemyDotPetRate(ctx, e).total, remainingMs: e.pet.remainingMs, stacks: e.type === "poison" ? Math.max(1, e.pet.stacks) : 1 }
+    : null;
+  return { own, pet };
+}
+
+/**
+ * Restschaden eines Gegner-DoTs (Rate × Restdauer) für Eintreibung/Ausbruch/Blutzoll.
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E6): nur der EIGENE Anteil (Set-Mechaniken lösen Begleiter-Status nicht ein).
+ */
 function enemyDotResidual(
   state: GameState,
   content: ContentDB,
@@ -1141,8 +1276,8 @@ function enemyDotResidual(
   e: StatusEffect,
 ): number {
   const ctx = enemyDotCtx(state, fx, monster, petCombatAbility(state, content)?.kind, talentDamageMult(state, content), cm);
-  const rate = enemyDotRate(state.combat, ctx, e);
-  return rate ? rate.total * (Math.max(0, e.remainingMs) / 1000) : 0;
+  const rate = enemyDotOwnRate(state.combat, ctx, e);
+  return rate ? rate.total * (ownRemainingMs(e) / 1000) : 0;
 }
 
 /** Zinsfeuer-Stufen (volle Sekunden Brand, gedeckelt). 0 ohne Effekt. */
@@ -1181,7 +1316,7 @@ function tryFireCollection(
   const every = Math.max(1, Math.round(fc.every ?? 5));
   if (ec.castCount % every !== 0 || cs.enemyHp <= 0) return;
   const burn = cs.enemyEffects.find((e) => e.type === "burn");
-  if (!burn) return;
+  if (!burn || !ownShareActive(burn)) return; // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: Begleiter-Brand allein wird nicht eingetrieben
   const share = (fc.value ?? 0) + (fc.perStack ?? 0) * fireInterestStacks(cs, cm);
   const dmg = Math.round(enemyDotResidual(state, content, monster, fx, cm, burn) * share);
   // Neuentzündung: volle Dauer des eigenen Brands (Waffe/Pfeil + Katalysator + Set), nie kürzer als der Rest.
@@ -1190,7 +1325,7 @@ function tryFireCollection(
   for (const e of mainhandStatusEffects(state, content)) if (e.type === "burn") full = Math.max(full, e.durationMs);
   const arrowFx = activeArrow(state, content)?.def.effect;
   if (arrowFx?.type === "burn") full = Math.max(full, arrowFx.durationMs);
-  if (full > 0) burn.remainingMs = Math.max(burn.remainingMs, playerStatusDuration("burn", full + catalystMs, cm));
+  if (full > 0) extendOwnShare(burn, playerStatusDuration("burn", full + catalystMs, cm)); // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: eigener Anteil
   if (dmg <= 0) return;
   cs.enemyHp -= dmg;
   let restored = 0;
@@ -1229,7 +1364,8 @@ function trySetDetonations(
     const ec = effectCounters(cs);
     const poison = cs.enemyEffects.find((e) => e.type === "poison");
     const stacks = cs.elemental?.enemy.poisonStacks ?? 0;
-    if (poison && (ec.outbreakCdMs ?? 0) <= 0 && stacks >= cm.poisonMaxStacks) {
+    // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E6): nur mit eigenem Gift (der Begleiter-Anteil zählt nicht für die Seuche).
+    if (poison && ownShareActive(poison) && (ec.outbreakCdMs ?? 0) <= 0 && stacks >= cm.poisonMaxStacks) {
       const dmg = Math.round(enemyDotResidual(state, content, monster, fx, cm, poison) * (set.outbreak.value ?? 1));
       sideCounters(cs, "enemy").poisonStacks = Math.max(1, Math.floor(stacks / 2));
       ec.outbreakCdMs = Math.max(0, set.outbreak.cooldownMs ?? 8000);
@@ -1242,9 +1378,11 @@ function trySetDetonations(
   if (set.bloodToll && cs.enemyHp > 0 && cm.bleedMaxStacks > 0) {
     const ec = effectCounters(cs);
     const bleed = cs.enemyEffects.find((e) => e.type === "bleed");
-    if (bleed && (ec.bloodTollCdMs ?? 0) <= 0 && (ec.bleedStacks ?? 0) >= cm.bleedMaxStacks) {
+    if (bleed && ownShareActive(bleed) && (ec.bloodTollCdMs ?? 0) <= 0 && (ec.bleedStacks ?? 0) >= cm.bleedMaxStacks) {
       const dmg = Math.round(enemyDotResidual(state, content, monster, fx, cm, bleed) * (set.bloodToll.value ?? 1));
-      cs.enemyEffects = cs.enemyEffects.filter((e) => e.type !== "bleed");
+      // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: nur die EIGENE Blutung erlischt; ein laufender Begleiter-Anteil bleibt liegen.
+      if (petShareActive(bleed)) dropOwnShare(bleed);
+      else cs.enemyEffects = cs.enemyEffects.filter((e) => e.type !== "bleed");
       ec.bleedStacks = 0;
       ec.bloodTollCdMs = Math.max(0, set.bloodToll.cooldownMs ?? 8000);
       if (dmg > 0) {
@@ -1353,6 +1491,30 @@ function resolveCombatMonster(state: GameState, content: ContentDB): MonsterDef 
       : (raidCombatMonster(state, content) ?? content.monsters[cs.monsterId]);
 }
 
+/**
+ * claude:2026-12-05T12:19:26+01:00 — Hardmode-Skalierungsbereich des laufenden Kampfs (balance-hardmode.md § 4.3, H6): „raid“, wenn `resolveCombatMonster` die
+ * Raid-Instanz liefert (kein Turm, keine Elite, laufender Raid-Kampf), sonst „default“. Rein lesend; nur im Hardmode aufgerufen.
+ */
+function hardScopeOf(state: GameState, content: ContentDB): HardScaleScope {
+  const cs = state.combat;
+  return !cs.paragonFloor && !cs.eliteVariantId && activeRaidFight(state, content) ? "raid" : "default";
+}
+
+/**
+ * claude:2026-12-05T09:16:45+01:00 — Hardmode (Update 1.5): die aufgelöste Instanz mit der Hardmode-Grundskalierung (LP/Ward ×HARDMODE_HP_MULT, Schaden
+ * ×HARDMODE_DAMAGE_MULT, Treffsicherheit ×HARDMODE_ACCURACY_MULT), VOR Bossphase und Eigenschaften. Normalmodus: exakt `resolveCombatMonster` (dieselbe Referenz).
+ * claude:2026-12-05T12:19:26+01:00 — H6: Raid-Gegner mit den Raid-Faktoren (HARDMODE_RAID_*), dieselben wie beim Begegnungsbeginn (raid.ts/Wellenwechsel).
+ */
+function resolveHardBase(state: GameState, content: ContentDB): MonsterDef | undefined {
+  const resolved = resolveCombatMonster(state, content);
+  return resolved && isHardmode(state) ? hardmodeScaledMonster(resolved, hardScopeOf(state, content)) : resolved;
+}
+
+/** claude:2026-12-05T09:16:45+01:00 — Eigenschaften des laufenden Gegners (nur im Hardmode; im Normalmodus nie gelesen). */
+function hardAffixesOf(state: GameState): CombatState["hardAffixes"] {
+  return isHardmode(state) ? state.combat.hardAffixes : undefined;
+}
+
 /** Rein lesend: Instanz einer Phase (s. syncBossPhase, Abschnitt „Werte“). Ohne Phase `resolved` selbst. */
 function phasedMonster(
   state: GameState,
@@ -1400,12 +1562,23 @@ function phasedMonster(
  * (Raid-HUD, Bossleiste, Gegnerwerte) und Tests. undefined ohne Kampf.
  */
 export function combatMonsterView(state: GameState, content: ContentDB): MonsterDef | undefined {
-  const resolved = resolveCombatMonster(state, content);
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: Grundskalierung vor der Phase, Eigenschaften danach (dieselbe Reihenfolge wie combatStep).
+  const resolved = resolveHardBase(state, content);
   if (!resolved) return undefined;
+  const affixes = hardAffixesOf(state);
   const phase = combatBossPhase(state, content, resolved);
-  if (!phase) return resolved;
+  if (!phase) return applyHardAffixStats(resolved, affixes);
   const raid = state.combat.dungeonId ? activeRaidFight(state, content) : null;
-  return phasedMonster(state, content, resolved, phase.phase ?? undefined, raid?.run.modifier ?? null);
+  return applyHardAffixStats(phasedMonster(state, content, resolved, phase.phase ?? undefined, raid?.run.modifier ?? null), affixes);
+}
+
+/**
+ * claude:2026-12-05T09:16:45+01:00 — Hardmode (Update 1.5): DIE effektive Gegner-Instanz des laufenden Kampfs für alle Verbraucher (UI-Gegnerwerte, Status-
+ * Vorschau, Prognosen): aufgelöst Paragon → Elite → Raid → Content, im Hardmode grundskaliert, mit aktiver Bossphase und den
+ * gewürfelten Eigenschaften. Identisch mit dem, womit `combatStep` rechnet. Rein lesend, kein RNG; undefined ohne Kampf.
+ */
+export function effectiveCombatMonster(state: GameState, content: ContentDB): MonsterDef | undefined {
+  return combatMonsterView(state, content);
 }
 
 /**
@@ -1415,7 +1588,7 @@ export function combatMonsterView(state: GameState, content: ContentDB): Monster
 export function combatBossPhase(
   state: GameState,
   content: ContentDB,
-  resolved: MonsterDef | undefined = resolveCombatMonster(state, content),
+  resolved: MonsterDef | undefined = resolveHardBase(state, content), // claude:2026-12-05T09:16:45+01:00 — Hardmode-LP (enemyHp ist skaliert)
 ): { index: number; phase: BossPhase | null } | null {
   const sorted = resolved ? sortedPhases(resolved) : null;
   if (!resolved || !sorted) return null;
@@ -1808,7 +1981,9 @@ function onEnemyDefeated(
       const taskMult = taskRareBonus > 0 && roll.chance <= TALENT_RARE_DROP_MAX_BASE_CHANCE ? 1 + taskRareBonus : 1;
       // claude:2026-10-30T19:30:00+01:00 — Narbenbuch „Scharfer Blick“ (1.4.2): gleiche Schwelle, gleicher Wurf, nur seltene Einträge; ohne Rang ×1.
       const keenMult = talentRareDropMult(state, content, roll.chance);
-      if (nextFloat(state.rng) <= Math.min(1, roll.chance * rareDropMult * lootChanceMult * taskMult * keenMult)) {
+      // claude:2026-12-05T09:16:45+01:00 — Hardmode: ×1,5 auf Einträge mit Grundchance ≤ 5 % (derselbe Draw; Normalmodus ×1 ⇒ bit-gleich).
+      const hardMult = hardmodeDropMult(state, roll.chance);
+      if (nextFloat(state.rng) <= Math.min(1, roll.chance * rareDropMult * lootChanceMult * taskMult * keenMult * hardMult)) {
         let qty = nextInt(state.rng, roll.min, roll.max);
         // Drop-Suffix-Roll (Phase 2, #128 Abschluss — analog zum Craft-Pfad in tick.ts): jeder
         // gedroppte Equipment-Gegenstand kann einen WoW-Stil Random-Roll-Suffix bekommen. Chance:
@@ -2001,6 +2176,16 @@ function onEnemyDefeated(
         // Gegner-Ward (Combat-Depth §3.2): frischer Voll-Pool je Welle (KEIN Regen, kein Teil-Refill
         // wie beim Spieler-Ward unten) — jeder neue Gegner bringt seinen eigenen Schild voll mit.
         cs.enemyWard = next.wardCapacity ?? 0;
+        // claude:2026-12-05T09:16:45+01:00 — Hardmode: neue Welle = neue Begegnung (Grundskalierung, Eigenschaften; die letzte Welle ist der Boss).
+        // Normalmodus: null, nichts geändert. VOR overkillCarry, sonst überschriebe der Wurf den Übertrag.
+        // claude:2026-12-05T12:19:26+01:00 — H6/H7: im Raid mit Raid-Skalierung, der Raum-Boss mit genau einer Eigenschaft.
+        const hardNext = beginHardEncounter(
+          state,
+          next,
+          cs.encounterIndex === dungeon.encounters.length - 1 ? "boss" : "normal",
+          undefined,
+          raidFight ? "raid" : "default",
+        );
         resetBossPhase(cs, next); // claude:2026-10-25T05:50:00+02:00 — Boss-Welle startet in der Basis (vor overkillCarry)
         cs.enemyTimerMs = 0;
         cs.enemyEffects = [];
@@ -2016,7 +2201,7 @@ function onEnemyDefeated(
         );
         resetEnemyPetDebuffs(cs);
         resetStalemate(cs); // neue Welle = neue Begegnung
-        applyCarryToNewEnemy(state, next, combatMods(state, content)); // overkillCarry/plaguebearer treffen die neue Welle
+        applyCarryToNewEnemy(state, hardNext ?? next, combatMods(state, content)); // overkillCarry/plaguebearer treffen die neue Welle
         // Schatztruhe + Atempause VOR dem Boss (Dungeon-Rework-Spec §5.1.2, Leitplanke 1): beim
         // Übergang in die LETZTE Welle rollen die Chest-Rows (genau 1× pro Run — dieser Übergang
         // existiert nur einmal; kein State-Flag nötig) und der Wellen-Cooldown beträgt einmalig
@@ -2058,6 +2243,12 @@ function onEnemyDefeated(
   // beim Spieler-Ward unten) — anders als der farm-erodierende Spieler-Ward startet der Gegner-Schild
   // jede Begegnung voll. wardCapacity 0/undefined (Melee/Range) ⇒ 0 ⇒ Ward-Schritt bleibt No-op.
   cs.enemyWard = respawn.wardCapacity ?? 0;
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: Respawn = neue Begegnung. `respawn` ist im Hardmode die effektive Instanz des Getöteten (skaliert, mit seinen
+  // Eigenschaften); gewürfelt wird auf der frisch aufgelösten Basis (Content-Monster bzw. neues Auftragsmonster). Normalmodus: null.
+  // claude:2026-12-05T12:19:26+01:00 — Bereich wie resolveHardBase (der Respawn-Pfad liegt außerhalb des Raids, also „default“; bewusst nicht hart verdrahtet).
+  const hardRespawn = isHardmode(state)
+    ? beginHardEncounter(state, resolveCombatMonster(state, content), "normal", undefined, hardScopeOf(state, content))
+    : null;
   cs.enemyTimerMs = 0;
   cs.enemyEffects = [];
   resetEnemyElemental(cs); // Respawn = frische Frost-/Schock-/Gift-Zähler (vor applyCarryToNewEnemy)
@@ -2073,7 +2264,7 @@ function onEnemyDefeated(
   resetEnemyPetDebuffs(cs);
   resetStalemate(cs); // Respawn = neue Begegnung
   resetBossPhase(cs, respawn); // claude:2026-10-25T05:50:00+01:00 — Respawn startet in der Basis (claude:2026-10-25T10:32:00+01:00 — ggf. neues Auftragsmonster)
-  applyCarryToNewEnemy(state, respawn, combatMods(state, content)); // overkillCarry/plaguebearer treffen den Respawn
+  applyCarryToNewEnemy(state, hardRespawn ?? respawn, combatMods(state, content)); // overkillCarry/plaguebearer treffen den Respawn
   beginKillCooldown(cs, monster.id, gold, lootSummary, cooldownMs, bloodMoonProc);
 }
 
@@ -2139,7 +2330,7 @@ function endDungeon(state: GameState): void {
  * Id) fällt defensiv auf 1. Rein lesend, kein RNG.
  */
 /** claude:2026-10-25T21:55:00+02:00 — Kämpft der Spieler gerade gegen den Boss eines Dungeon- oder Raid-Laufs (Boss-Welle bzw. letzte Begegnung)? */
-function fightingRunBoss(state: GameState, content: ContentDB): boolean {
+export function fightingRunBoss(state: GameState, content: ContentDB): boolean {
   const cs = state.combat;
   if (!cs.dungeonId) return false;
   const d = content.dungeons.find((x) => x.id === cs.dungeonId);
@@ -2180,7 +2371,8 @@ function rollDungeonLootTable(
   // Stufe III) — Schwelle des bestehenden Wurfs, kein zusätzlicher RNG-Zug.
   const rareDropMult = shrineAmplifiedMult(blessingMult(nowMs, "rareDrop"), campShrineBonus(state, content));
   for (const roll of rolls) {
-    if (nextFloat(state.rng) <= Math.min(1, roll.chance * rareDropMult)) {
+    // claude:2026-12-05T09:16:45+01:00 — Hardmode: Dungeon-Truhe und -Abschluss wie die Kill-Tabelle (×1,5 bei Grundchance ≤ 5 %, sonst ×1).
+    if (nextFloat(state.rng) <= Math.min(1, roll.chance * rareDropMult * hardmodeDropMult(state, roll.chance))) {
       let qty = nextInt(state.rng, roll.min, roll.max);
       let instanceMade = 0;
       const suffixChance = roll.suffixChance ?? 0; // explizit-only — Alt-Content bit-identisch
@@ -2305,6 +2497,9 @@ function onPlayerDefeated(state: GameState, content: ContentDB, maxHp: number): 
   const cs = state.combat;
   // claude:2026-10-25T05:50:00+02:00 — Raid-Tod (R3): VOR dem Aufräumen feststellen (es nullt dungeonId), danach an raid.ts melden.
   const inRaid = cs.dungeonId !== null && activeRaidFight(state, content) !== null;
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden (Update 1.5, Konzept § 4): Ort und Gegner VOR dem Aufräumen festhalten (es nullt monsterId/dungeonId/
+  // paragonFloor). Ohne Aschegebunden wird nichts gelesen.
+  const forced: PrestigeForced | null = isAshbound(state) && !state.prestige.forced ? deathPlace(state, inRaid) : null;
   // Paragonturm (§7, GRANT-Stelle 3/3): Tod im Turm = kompletter Reset auf Etage 1
   // (state.paragon.checkpoint → 0; Rekord `best` bleibt) + paragonFloor räumen. Außerhalb
   // des Turms ein No-op. MUSS vor dem Nullen der Kampf-Felder laufen (liest cs.paragonFloor).
@@ -2330,9 +2525,29 @@ function onPlayerDefeated(state: GameState, content: ContentDB, maxHp: number): 
   cs.effectCounters = undefined; // Spezial-Effekt-Zähler resetten bei Tod (§2.3.4)
   cs.elemental = undefined; // Elementar-Zähler (Frost/Schock/Gift, beide Seiten) verfallen beim Tod
   resetBossPhase(cs); // claude:2026-10-25T05:50:00+02:00 — Bossphasen-Zustand verfällt mit dem Kampf
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: die Eigenschaften gehören zur beendeten Begegnung (Normalmodus: Felder fehlen ohnehin).
+  if (cs.hardAffixes !== undefined) delete cs.hardAffixes;
+  if (cs.hardAttackCount !== undefined) delete cs.hardAttackCount;
   // cooldownRemainingMs/lastKill bleiben BEWUSST stehen (falls der Tod in einen laufenden Kill-
   // Cooldown fiel): der Cooldown gilt immer — der nächste manuelle startCombat übernimmt den Rest.
   if (inRaid) onRaidDefeat(state, content, "defeated"); // claude:2026-10-25T05:50:00+02:00 — nach dem bestehenden Aufräumen
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden: NACH dem bestehenden Tod-Pfad (inkl. onRaidDefeat) den erzwungenen Aschesturz vormerken. Ab jetzt ruht
+  // jeder Fortschritt (tick.ts), bis `ascend` im erzwungenen Pfad läuft. Kein RNG.
+  if (forced) state.prestige.forced = forced;
+}
+
+/** claude:2026-12-05T09:16:45+01:00 — Aschegebunden: Ort und Gegner des Todes (vor dem Aufräumen gelesen). */
+function deathPlace(state: GameState, inRaid: boolean): PrestigeForced {
+  const cs = state.combat;
+  const monsterId = cs.monsterId;
+  if (cs.paragonFloor) return { monsterId, where: "paragon", floor: cs.paragonFloor };
+  if (inRaid) {
+    const raidId = state.raid?.run?.raidId;
+    return raidId ? { monsterId, where: "raid", placeId: raidId } : { monsterId, where: "raid" };
+  }
+  if (cs.eliteVariantId) return { monsterId, where: "elite" };
+  if (cs.dungeonId) return { monsterId, where: "dungeon", placeId: cs.dungeonId };
+  return { monsterId, where: "zone" };
 }
 
 /** Ist der Gegner gegen diesen Statuseffekt immun? */
@@ -2363,9 +2578,15 @@ export function applyEnemyStatus(
   // claude:2026-10-25T05:40:00+02:00 — Dauer nach Set/Woche (Ornat Brand +2 s, Giftküche, Blutfest); ohne Mods unverändert.
   const durationMs = playerStatusDuration(effect.type, effect.durationMs, cm);
   const existing = cs.enemyEffects.find((e) => e.type === effect.type);
+  // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E4–E6): trägt der Status nur den Begleiter-Anteil, beginnt der EIGENE Anteil frisch (eigene
+  // Magnitude, eigene Stapel); der Begleiter-Anteil bleibt unberührt. Ohne Begleiter-Anteil exakt wie bisher.
+  const ownFresh = !existing || !ownShareActive(existing);
   if (existing) {
     existing.remainingMs = Math.max(existing.remainingMs, durationMs);
-    existing.magnitude = Math.max(existing.magnitude, effect.magnitude);
+    if (existing.pet) {
+      existing.magnitude = ownFresh ? effect.magnitude : Math.max(existing.magnitude, effect.magnitude);
+      existing.ownMs = ownFresh ? durationMs : Math.max(existing.ownMs ?? 0, durationMs);
+    } else existing.magnitude = Math.max(existing.magnitude, effect.magnitude);
   } else {
     cs.enemyEffects.push({
       type: effect.type,
@@ -2374,12 +2595,12 @@ export function applyEnemyStatus(
     });
   }
   // Elementar-Nachlauf (Log + Einfrieren/Verzögerung/Stapel) — auch bei Refresh (jede Anwendung zählt).
-  onStatusApplied(cs, "enemy", effect.type, !existing, 0, cm.poisonMaxStacks);
+  onStatusApplied(cs, "enemy", effect.type, ownFresh, 0, cm.poisonMaxStacks);
   // claude:2026-10-25T05:40:00+02:00 — Offene Wunden (Blutschwur 4/5, Spec §6.1): Blutung stapelt bis `maxStacks` (eine
   // Instanz, Stapel im Zähler); jeder weitere Stapel loggt wie beim Gift `amount` = Stapelzahl. Ohne Set kein Zähler.
   if (effect.type === "bleed" && cm.bleedMaxStacks > 0) {
     const ec = effectCounters(cs);
-    const prev = existing ? Math.max(1, ec.bleedStacks ?? 0) : 0;
+    const prev = !ownFresh ? Math.max(1, ec.bleedStacks ?? 0) : 0; // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: nur eigene Blutung stapelt
     const stacks = Math.min(cm.bleedMaxStacks, prev + 1);
     const grew = stacks !== (ec.bleedStacks ?? 0);
     ec.bleedStacks = stacks;
@@ -2512,6 +2733,7 @@ function tickEnemyEffects(
     // Multiplikator im Schadenspfad (voidWeakenMult).
     const before = e.remainingMs;
     e.remainingMs -= TICK_MS;
+    if (e.pet) tickStatusShares(e); // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: eigener und Begleiter-Anteil laufen getrennt ab
     emitDotTick(cs, "player", e, before, perSec); // DoT am Gegner → vom Spieler verursacht
   }
   cs.enemyEffects = cs.enemyEffects.filter((e) => e.remainingMs > 0);
@@ -2520,11 +2742,12 @@ function tickEnemyEffects(
   // und verfällt mit dem Brand; Offene-Wunden-Stapel enden mit der Blutung. Ohne Set/Zähler kein Zugriff.
   const ec = cs.effectCounters;
   if (cm.set?.fireInterest) {
-    const burning = hasStatus(cs.enemyEffects, "burn");
+    const burning = hasOwnStatus(cs.enemyEffects, "burn"); // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: nur eigener Brand zählt
     if (burning) effectCounters(cs).fireInterestMs = (cs.effectCounters?.fireInterestMs ?? 0) + TICK_MS;
     else if (ec?.fireInterestMs) ec.fireInterestMs = 0;
   } else if (ec?.fireInterestMs) ec.fireInterestMs = 0;
-  if (ec?.bleedStacks && !hasStatus(cs.enemyEffects, "bleed")) ec.bleedStacks = 0;
+  // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: Wunden-Stapel enden mit der EIGENEN Blutung (eine Begleiter-Blutung hält sie nicht).
+  if (ec?.bleedStacks && !hasOwnStatus(cs.enemyEffects, "bleed")) ec.bleedStacks = 0;
   return { frost };
 }
 
@@ -2594,6 +2817,11 @@ function tickPlayerEffects(
 function applyMonsterInflict(state: GameState, monster: MonsterDef, stats: DerivedStats): void {
   const inflict = monster.inflict;
   if (!inflict) return;
+  applyInflictToPlayer(state, inflict, stats);
+}
+
+/** claude:2026-12-05T09:16:45+01:00 — Kern von applyMonsterInflict, unverändert herausgelöst (Hardmode-Element-Eigenschaften nutzen dieselben Regeln). */
+function applyInflictToPlayer(state: GameState, inflict: NonNullable<MonsterDef["inflict"]>, stats: DerivedStats): void {
   // Anwendungschance wie bei Waffen-Procs (statusApplyChance: shock ⇒ magnitude) — Symmetrie-Pflicht.
   if (nextFloat(state.rng) > statusApplyChance(inflict)) return;
   const resist = clamp01(stats.statusResist);
@@ -2710,13 +2938,8 @@ function strikeEnemy(
   // claude:2026-10-25T05:40:00+02:00 — Offenes Zeughaus (Raid §7): armorPen ×2, Deckel ARMOR_PEN_CAP bleibt. Schleichende Seuche
   // (Pirschgewand 4/5, §6.1): je Gift-Stapel auf dem Ziel `perStack` der (Rest-)Rüstung ignoriert. Ohne beides die alte Rechnung.
   const cm = ctx.cm;
-  const armorPen = cm.modifier === "open_armory" ? Math.min(ARMOR_PEN_CAP, stats.armorPen * 2) : stats.armorPen;
-  let effDefense = monster.defense * (1 - armorPen);
-  const plague = cm.set?.creepingPlague;
-  if (plague && hasStatus(cs.enemyEffects, "poison")) {
-    const ignore = Math.min(1, Math.max(0, (plague.perStack ?? 0) * poisonStacksOf(cs, "enemy")));
-    if (ignore > 0) effDefense *= 1 - ignore;
-  }
+  // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E7): Rechnung unverändert in `playerEffDefense` ausgelagert (die Begleiter-Treffer nutzen sie mit).
+  const effDefense = playerEffDefense(cs, stats, monster, cm);
   const result = resolveAttack(state.rng, profile, {
     evasion: monster.evasion * (1 - stats.precision),
     defense: effDefense,
@@ -2788,7 +3011,7 @@ function strikeEnemy(
     }
     const ow = cm.set?.openWounds;
     const bleedStacks = cs.effectCounters?.bleedStacks ?? 0;
-    if (result.crit && ow && bleedStacks > 0 && hasStatus(cs.enemyEffects, "bleed")) {
+    if (result.crit && ow && bleedStacks > 0 && hasOwnStatus(cs.enemyEffects, "bleed")) { // claude:2026-12-05T10:31:56+01:00 — 1.5 P7
       mult *= 1 + (ow.perStack ?? 0) * bleedStacks;
     }
   }
@@ -2837,7 +3060,9 @@ function strikeEnemy(
   let wardAbsorbedThisHit = 0;
   // Überspringen (Schock, s.u.) und Lichtsegen rechnen mit dem Treffer VOR dem Ward-Schritt.
   const preWardDamage = damage;
-  if (cs.enemyWard === undefined) cs.enemyWard = monster.wardCapacity ?? 0;
+  // claude:2026-12-05T09:31:10+01:00 — Hardmode „Verhüllt“: der transiente Pool startet nach einem Laden mitten im Kampf wie jeder Ward-Pool voll, also samt
+  // Schild (sonst ginge er beim Laden verloren). Ohne Eigenschaften (Normalmodus) + 0 ⇒ bit-identisch.
+  if (cs.enemyWard === undefined) cs.enemyWard = (monster.wardCapacity ?? 0) + hardAffixVeiledShield(monster, cs.hardAffixes);
   if (cs.enemyWard > 0) {
     // Lichtsegen (Aether, Kind lightblessing): Treffer durchdringen AETHER_WARD_PIERCE des Gegner-Wards —
     // als Boden auf den wardBreak-Stat (max), damit ein besserer Stat nicht verliert. Ohne das Kind
@@ -3122,7 +3347,8 @@ function trackStalemate(cs: GameState["combat"], monster: MonsterDef): void {
   if (cs.monsterId === null) return;
   // Gesamt-Fortschritt = HP + Ward. `enemyWard` undefined (Alt-Save mitten im Kampf geladen, das
   // transiente Feld verwirft der Load-Pfad) fällt wie das strikeEnemy-Lazy-Init auf den Voll-Pool.
-  const progress = cs.enemyHp + (cs.enemyWard ?? monster.wardCapacity ?? 0);
+  // claude:2026-12-05T09:31:10+01:00 — Fallback samt Hardmode-Schild „Verhüllt“ (wie das Lazy-Init in strikeEnemy; ohne Eigenschaften + 0).
+  const progress = cs.enemyHp + (cs.enemyWard ?? (monster.wardCapacity ?? 0) + hardAffixVeiledShield(monster, cs.hardAffixes));
   const maxTotal = monster.maxHp + (monster.wardCapacity ?? 0);
   // enemyHpLow = Referenz-Tief (HP+Ward) des aktuellen Fensters (nicht jeder Mini-Dip!).
   if (cs.enemyHpLow === undefined) {
@@ -3146,6 +3372,13 @@ function trackStalemate(cs: GameState["combat"], monster: MonsterDef): void {
     // Paragonturm (§7): Patt im Turm = Abbruch OHNE Checkpoint-Verlust (wie Verlassen; der
     // TTK-Bruch gegen diesen Guard ist per Spec das zweite Ende der Endlos-Achse neben dem Tod).
     cs.paragonFloor = undefined;
+    // claude:2026-12-05T16:14:23+01:00 — A1 (balance-endstand-hard.md § 6.2): Elite-Zeiger räumen wie Tod (onPlayerDefeated) und stopCombat. Vorher blieb
+    // er nach einem Patt stehen; startEliteCombat lehnte ab und die Auswahl zeigte den Champion „beschäftigt“, bis ein anderer Kampf lief.
+    // Die Zone bleibt „Aktiv“ (kein Kill), tickEliteSpawns läuft ab dem nächsten Tick regulär. Schreibt nur bei gesetztem Feld, kein RNG.
+    if (cs.eliteVariantId !== undefined) cs.eliteVariantId = undefined;
+    // claude:2026-12-05T16:14:23+01:00 — Hardmode: die Eigenschaften gehören zur beendeten Begegnung (wie Tod/stopCombat; Normalmodus: Felder fehlen, kein Schreibzugriff).
+    if (cs.hardAffixes !== undefined) delete cs.hardAffixes;
+    if (cs.hardAttackCount !== undefined) delete cs.hardAttackCount;
     resetStalemate(cs);
   }
 }
@@ -3172,7 +3405,8 @@ export function combatStep(state: GameState, content: ContentDB, nowMs?: number)
   // verlangen beide `monsterId === null`, s. Invariante in CombatState).
   // claude:2026-10-25T05:50:00+02:00 — Raid (1.4.0 Welle 4): Reihenfolge Paragon → Elite → Raid → Content. raidCombatMonster
   // liefert außerhalb eines laufenden Raid-Kampfs undefined (dann exakt der alte Content-Pfad).
-  const resolved = resolveCombatMonster(state, content);
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode (Update 1.5): Grundskalierung auf der aufgelösten Instanz (Normalmodus: dieselbe Referenz).
+  const resolved = resolveHardBase(state, content);
   if (!resolved) {
     cs.monsterId = null;
     cs.paragonFloor = undefined; // defekte/verwaiste Turm-Etage sauber schließen (kein Verlust)
@@ -3188,9 +3422,12 @@ export function combatStep(state: GameState, content: ContentDB, nowMs?: number)
   const cm = combatMods(state, content);
   // Bossphasen (Spec §3): `monster` ist ab hier die Instanz der aktiven Phase und wird nach jedem Schadensblock neu
   // abgeglichen (refreshPhase). Ohne Phasen ist sie `resolved` selbst.
-  let monster = resolved;
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: die gewürfelten Eigenschaften wirken NACH der Phase (Phasen ersetzen Werte absolut). Ohne Eigenschaften
+  // (Normalmodus immer) liefert applyHardAffixStats dieselbe Referenz ⇒ bit-gleich.
+  const hardAffixes = hardAffixesOf(state);
+  let monster = applyHardAffixStats(resolved, hardAffixes);
   const refreshPhase = (): void => {
-    if (cs.monsterId === resolved.id && cs.enemyHp > 0) monster = syncBossPhase(state, content, resolved, cm);
+    if (cs.monsterId === resolved.id && cs.enemyHp > 0) monster = applyHardAffixStats(syncBossPhase(state, content, resolved, cm), hardAffixes);
   };
 
   // Auto-Eat-/Auto-Trank-Cooldowns einmal pro Tick herunterzählen (vor allen tryAutoEat-/
@@ -3392,6 +3629,14 @@ export function combatStep(state: GameState, content: ContentDB, nowMs?: number)
       if (activePhase?.everyNth) {
         cs.bossAttackCount = (cs.bossAttackCount ?? 0) + 1;
         if (cs.bossAttackCount % Math.max(1, Math.round(activePhase.everyNth.n)) === 0) nthMult = activePhase.everyNth.mult;
+      } else {
+        // claude:2026-12-05T09:16:45+01:00 — Hardmode „Wuchtig“: jeder n-te ausgeführte Angriff (auch Ausweichen/Fehlschlag) × mult, eigener Zähler je
+        // Begegnung. Nie zusammen mit einer Phase, die schon everyNth trägt (Ausschluss beim Wurf). Ohne Eigenschaft kein Zugriff.
+        const crushing = hardAffixEveryNth(hardAffixes);
+        if (crushing) {
+          cs.hardAttackCount = (cs.hardAttackCount ?? 0) + 1;
+          if (cs.hardAttackCount % crushing.n === 0) nthMult = crushing.mult;
+        }
       }
       // STEP 1 — Leder-Dodge (flache Voll-Vermeidung, §1.3): ausgewichen ⇒ 0 Schaden, kein Contest.
       if (stats.dodgeChance > 0 && nextFloat(state.rng) < effectiveDodge) {
@@ -3469,6 +3714,14 @@ export function combatStep(state: GameState, content: ContentDB, nowMs?: number)
             if (blocked >= 1) pushLog(cs, { by: "player", kind: "block", amount: Math.round(blocked) });
             blockedThisHit = true; // blockRestore-Hook (unten, nach dem Restschaden)
           }
+          // claude:2026-12-05T14:21:56+01:00 — STEP 5b Wuchtdämpfung (Update 1.5, engine/heavy-hit.ts): Platten-/Lederteile dämpfen den Teil des
+          // Treffers über HEAVY_HIT_THRESHOLD × max. LP, vor dem One-Shot-Deckel. Nur Nahkampf/Fernkampf; Magie, Stoff und Treffer unter der
+          // Schwelle bleiben bit-gleich. Kein RNG-Zug. claude:2026-12-05T14:55:08+01:00 — mit Schild in der Nebenhand ebenfalls aus (Block
+          // ist dessen Antwort auf schwere Treffer, heavyHitDamping liefert dann 0).
+          if (stats.style !== "magic" && dmg > 0) {
+            const heavy = heavyHitDamping(state, content, stats.style);
+            if (heavy.damping > 0) dmg = dampHeavyHit(dmg, stats.maxHp, heavy.damping, heavy.threshold);
+          }
           // STEP 6 — One-Shot-Cap (§1.6): kein Einzeltreffer entfernt mehr als ONE_SHOT_CAP der max. HP.
           dmg = Math.min(dmg, ONE_SHOT_CAP * stats.maxHp);
           // STEP 7 — Ward-Absorb (Stoff, §1.4): der Ward-Pool fängt zuerst ab, der Rest geht auf HP.
@@ -3539,10 +3792,17 @@ export function combatStep(state: GameState, content: ContentDB, nowMs?: number)
             healPlayer(state, stats.maxHp, Math.min(stats.maxHp * pct, BLOCK_RESTORE_CAP_ABS), "effect");
           }
           applyMonsterInflict(state, monster, stats); // z.B. Gift bei Treffer (Weisheits-Widerstand aus stats)
+          // claude:2026-12-05T09:16:45+01:00 — Hardmode Brennend/Giftig/Frostig: eigener Status-Wurf nach dem des Gegners (gleiche Regeln: Chance, Weisheits-
+          // Widerstand, Refresh per max). Ohne Element-Eigenschaft kein RNG-Zug.
+          const hardInflict = hardAffixInflict(monster, hardAffixes);
+          if (hardInflict) applyInflictToPlayer(state, hardInflict, stats);
           // claude:2026-10-25T05:50:00+02:00 — Heilung je gelandetem Treffer mit Schaden > 0 (Ward + HP): Phase `healPerHitPct`
           // plus Bestienhunger (Woche, nur der Raum-Boss, +0,20 %). Anteil der (skalierten) maxHp, Gift auf dem Boss halbiert.
+          // claude:2026-12-05T09:16:45+01:00 — Hardmode „Vampirisch“: + HARD_AFFIX_VAMPIRIC_HEAL_PCT je Treffer (0 ohne Eigenschaft ⇒ bit-gleich).
           const healPct =
-            (activePhase?.healPerHitPct ?? 0) + (cm.modifier === "beast_hunger" && cm.raidBossId === monster.id ? 0.002 : 0);
+            (activePhase?.healPerHitPct ?? 0) +
+            (cm.modifier === "beast_hunger" && cm.raidBossId === monster.id ? 0.002 : 0) +
+            hardAffixHealPerHitPct(hardAffixes);
           if (healPct > 0 && wardRes.absorbed + hpDamage > 0 && cs.enemyHp > 0) {
             cs.enemyHp = Math.min(monster.maxHp, cs.enemyHp + monster.maxHp * healPct * poisonSustainMult(cs.enemyEffects));
           }
@@ -3647,14 +3907,80 @@ function tickPetAbility(
   firePetAbility(state, content, monster, ability);
 }
 
-/** Direkter Sofortschaden an den Gegner durch eine Pet-Ability (berücksichtigt armorRend-Vuln). */
-function petDamageEnemy(state: GameState, fraction: number, monster: MonsterDef): number {
+/**
+ * Direkter Sofortschaden an den Gegner durch eine Pet-Ability (berücksichtigt armorRend-Vuln).
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (Variante A): `raw` = Koeffizient × dein Treffer (H bzw. Krit-Treffer), `armor` = Rüstungsfaktor
+ * (`petArmorFactor`, 1 bei `armorPierceHit`). Wie bisher direkt von den Gegner-LP (kein Ausweichen, kein Gegner-Ward).
+ */
+function petDamageEnemy(state: GameState, raw: number, armor: number): number {
   const pa = state.combat.petAbility;
   const vuln = pa.enemyVulnMs > 0 ? 1 + pa.enemyVulnPct : 1;
   // Glut (Elementar-Effekte): Pet-Schaden gegen ein brennendes Ziel ×(1+BURN_VULNERABILITY).
-  const dmg = Math.max(1, Math.round(monster.maxHp * fraction * vuln * burnVulnMult(state.combat.enemyEffects)));
+  const dmg = Math.max(1, Math.round(raw * armor * vuln * burnVulnMult(state.combat.enemyEffects)));
   state.combat.enemyHp -= dmg;
   return dmg;
+}
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E7): effektive Gegner-Rüstung gegen DEINE Treffer (aus `strikeEnemy` ausgelagert, Rechnung
+ * unverändert): Rüstung × (1 − Rüstungsdurchdringung; ×2 unter „Offenes Zeughaus“, Deckel ARMOR_PEN_CAP), dazu „Schleichende Seuche“
+ * je EIGENEM Gift-Stapel. Gilt auch für die direkten Begleiter-Treffer.
+ */
+function playerEffDefense(cs: CombatState, stats: DerivedStats, monster: MonsterDef, cm: CombatMods): number {
+  const armorPen = cm.modifier === "open_armory" ? Math.min(ARMOR_PEN_CAP, stats.armorPen * 2) : stats.armorPen;
+  let effDefense = monster.defense * (1 - armorPen);
+  const plague = cm.set?.creepingPlague;
+  if (plague && hasOwnStatus(cs.enemyEffects, "poison")) { // 1.5 P7 (E6): Begleiter-Gift zählt nicht
+    const ignore = Math.min(1, Math.max(0, (plague.perStack ?? 0) * poisonStacksOf(cs, "enemy")));
+    if (ignore > 0) effDefense *= 1 - ignore;
+  }
+  return effDefense;
+}
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E7): Schadensfaktor der Gegner-Rüstung für einen Begleiter-Treffer, dieselbe Minderung wie
+ * bei deinem Treffer (`resolveAttack`): 1 − min(DEFENSE_MITIGATION_MAX, effDef / (effDef + DEFENSE_MITIGATION_K)). Ohne Rüstung 1.
+ */
+export function petArmorFactor(effDefense: number): number {
+  if (!(effDefense > 0)) return 1;
+  return 1 - Math.min(DEFENSE_MITIGATION_MAX, effDefense / (effDefense + DEFENSE_MITIGATION_K));
+}
+
+/**
+ * claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E4–E6): legt den Schadens-Status eines Begleiters als BEGLEITER-Anteil an (`StatusEffect.pet`).
+ * Getrennt vom eigenen Anteil: eigene Magnitude (max-Merge), eigene Dauer, eigene Gift-Stapel bis POISON_MAX_STACKS (nie die geteilten
+ * Seuchen-Stapel), keine Offenen Wunden, keine Set-Dauer. Brand zählt wie jede Brand-Anwendung als Glut-Stapel. Immune Gegner: nichts.
+ * Liefert, ob der Status neu liegt.
+ */
+function applyPetDot(
+  state: GameState,
+  monster: MonsterDef,
+  type: "burn" | "bleed" | "poison",
+  magnitude: number,
+  durationMs: number,
+): boolean {
+  if (monsterResists(monster, type)) return false;
+  const cs = state.combat;
+  const existing = cs.enemyEffects.find((e) => e.type === type);
+  if (!existing) {
+    cs.enemyEffects.push({ type, remainingMs: durationMs, magnitude: 0, ownMs: 0, pet: { magnitude, remainingMs: durationMs, stacks: 1 } });
+    pushLog(cs, { by: "player", kind: "status", amount: 0, status: type });
+  } else if (!existing.pet || existing.pet.remainingMs <= 0) {
+    existing.ownMs = ownRemainingMs(existing);
+    existing.pet = { magnitude, remainingMs: durationMs, stacks: 1 };
+    existing.remainingMs = Math.max(existing.remainingMs, durationMs);
+  } else {
+    const p = existing.pet;
+    p.magnitude = Math.max(p.magnitude, magnitude);
+    p.remainingMs = Math.max(p.remainingMs, durationMs);
+    if (type === "poison") p.stacks = Math.min(POISON_MAX_STACKS, Math.max(1, p.stacks) + 1);
+    existing.remainingMs = Math.max(existing.remainingMs, durationMs);
+  }
+  if (type === "burn") {
+    const c = sideCounters(cs, "enemy");
+    c.emberStacks = Math.min(EMBER_MAX_STACKS, (c.emberStacks ?? 0) + 1);
+  }
+  return !existing;
 }
 
 /**
@@ -3670,6 +3996,11 @@ function firePetAbility(
   const cs = state.combat;
   const pa = cs.petAbility;
   const stats = computeStats(state, content);
+  // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 Variante A (Chef E1): Basis jeder Schadens-Fähigkeit ist dein Durchschnittstreffer H (Krit-
+  // Arten: dein Krit-Treffer), nie mehr die Gegner-LP; der 150×-Deckel entfällt. Direkte Treffer mindert die Gegner-Rüstung wie deinen.
+  const hit = petAverageHit(stats);
+  const critHit = petCritHit(stats);
+  const armor = (): number => petArmorFactor(playerEffDefense(cs, stats, monster, combatMods(state, content)));
   const petId: PetId | undefined = state.character.companionPetId ?? undefined;
   const value = ability.value;
   // Standard-Log (amount = Wirkungsgröße); stealDrop loggt selbst mit itemId.
@@ -3684,18 +4015,26 @@ function firePetAbility(
       cs.enemyTimerMs = Math.max(0, cs.enemyTimerMs - value);
       amount = Math.round(value);
       break;
+    // claude:2026-12-05T10:31:56+01:00 — 1.5 P7: Koeffizient × H gegen Rüstung; Krit vom Krit-Treffer (E7); Durchbohren ohne Rüstung (E7).
     case "burstDamage":
+      amount = petDamageEnemy(state, value * hit, armor());
+      break;
     case "guaranteedCrit":
+      amount = petDamageEnemy(state, value * critHit, armor());
+      break;
     case "armorPierceHit":
-      amount = petDamageEnemy(state, value, monster);
+      amount = petDamageEnemy(state, value * hit, 1);
       break;
     case "multiHit": {
-      for (let i = 0; i < PET_ABILITY_MULTIHIT_COUNT; i++) amount += petDamageEnemy(state, value, monster);
+      const a = armor();
+      for (let i = 0; i < PET_ABILITY_MULTIHIT_COUNT; i++) amount += petDamageEnemy(state, value * hit, a);
       break;
     }
     case "lifestealBurst": {
-      amount = petDamageEnemy(state, value, monster);
-      healPlayer(state, stats.maxHp, Math.round(stats.maxHp * value), "lifesteal");
+      amount = petDamageEnemy(state, value * hit, armor());
+      // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E3): Heilung aus dem eigenen Feld `healValue` (Bruch max. LP), nicht aus dem Schadens-Koeffizienten.
+      const heal = Math.round(stats.maxHp * (ability.healValue ?? 0));
+      if (heal > 0) healPlayer(state, stats.maxHp, heal, "lifesteal");
       break;
     }
     case "heal":
@@ -3730,37 +4069,30 @@ function firePetAbility(
     case "onHitStatus":
     case "delayedDot": {
       if (!ability.status) break;
-      const isDot = ability.status !== "frost";
-      // #276 §5.1: `value` ist neu ein BRUCH von enemy.maxHp PRO SEKUNDE (Cap 0.04) statt flacher
-      // Magnitude — Pet-DoTs skalieren damit implizit mit dem Gegner (wie burstDamage). Die
-      // Umrechnung läuft über den EINEN shared-Helfer `petDotMagnitude` (max(1, round(maxHp·value))),
-      // damit Sim/Tests/Kampf identisch rechnen. frost bleibt reiner Slow-Timer (Magnitude 0).
-      const magnitude = isDot ? petDotMagnitude(monster.maxHp, value) : 0;
-      applyEnemyStatus(
-        state,
-        monster,
-        {
-          type: ability.status,
-          magnitude,
-          durationMs: ability.kind === "delayedDot" ? PET_ABILITY_DELAYED_DOT_MS : PET_ABILITY_STATUS_MS,
-        },
-        combatMods(state, content), // claude:2026-10-25T05:50:00+02:00 — Raid-Sets/Woche gelten für jeden eigenen Status
-      );
-      amount = magnitude; // Log zeigt die tatsächliche Schadens-Magnitude/s (0 bei frost)
+      const durationMs = ability.kind === "delayedDot" ? PET_ABILITY_DELAYED_DOT_MS : PET_ABILITY_STATUS_MS;
+      // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (Variante A, E4–E6): DoT = Koeffizient × H je Sekunde (`petDotMagnitude`), als
+      // Begleiter-Anteil getrennt vom eigenen Status. frost bleibt reiner Slow-Timer über den normalen Pfad (Magnitude 0).
+      const st = ability.status;
+      if (st !== "burn" && st !== "bleed" && st !== "poison") {
+        applyEnemyStatus(state, monster, { type: st, magnitude: 0, durationMs }, combatMods(state, content));
+        break;
+      }
+      const magnitude = petDotMagnitude(hit, value);
+      applyPetDot(state, monster, st, magnitude, durationMs);
+      amount = Math.round(magnitude); // Log zeigt die Schadens-Magnitude/s
       break;
     }
     // claude:2026-10-18T02:00:00+02:00 — 1.3.0 Begleiter-Rework: neue Kampf-Fähigkeiten (design/1.3.0-begleiter-werte.md §2c).
     case "currentHpStrike": {
-      // Kiemenfäule „Sog": Anteil der AKTUELLEN Gegner-LP (stark gegen volle Bosse), inkl. armorRend/Glut.
-      const vuln = pa.enemyVulnMs > 0 ? 1 + pa.enemyVulnPct : 1;
-      const dmg = Math.max(1, Math.round(Math.max(0, cs.enemyHp) * value * vuln * burnVulnMult(cs.enemyEffects)));
-      cs.enemyHp -= dmg;
-      amount = dmg;
+      // Kiemenfäule „Sog": stark gegen gesunde Ziele, inkl. armorRend/Glut.
+      // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E8): Koeffizient × H × (aktuelle / max. Gegner-LP), gegen Rüstung.
+      const hpShare = monster.maxHp > 0 ? Math.min(1, Math.max(0, cs.enemyHp / monster.maxHp)) : 0;
+      amount = petDamageEnemy(state, value * hit * hpShare, armor());
       break;
     }
     case "crippleStrike":
       // Leon „Gestiefelter Hieb": Krit-Treffer (wie guaranteedCrit), danach greift der Gegner langsamer an.
-      amount = petDamageEnemy(state, value, monster);
+      amount = petDamageEnemy(state, value * critHit, armor()); // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (E7): vom Krit-Treffer
       pa.enemySlowMs = Math.max(pa.enemySlowMs ?? 0, PET_CRIPPLE_SLOW_MS);
       pa.enemySlowPct = Math.max(pa.enemySlowPct ?? 0, PET_CRIPPLE_SLOW_PCT);
       break;
@@ -3771,39 +4103,24 @@ function firePetAbility(
       // „Schlackenspritzer" (Brand). Die Zusatzwirkung (Tempo, ×2 unter 50 %, Glut-Stapel) wirkt in
       // combatStep/tickEnemyEffects, solange das Pet aktiv ist.
       const type = ability.kind === "cripplingPoison" ? "poison" : ability.kind === "executeBleed" ? "bleed" : "burn";
-      const magnitude = petDotMagnitude(monster.maxHp, value);
-      applyEnemyStatus(
-        state,
-        monster,
-        {
-          type,
-          magnitude,
-          durationMs: ability.kind === "emberBrand" ? (ability.durationMs ?? PET_EMBER_BRAND_MS) : PET_ABILITY_STATUS_MS,
-        },
-        combatMods(state, content), // claude:2026-10-25T05:50:00+02:00
-      );
-      amount = magnitude;
+      // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (Variante A, E4–E6): Koeffizient × H je Sekunde, als Begleiter-Anteil.
+      const magnitude = petDotMagnitude(hit, value);
+      applyPetDot(state, monster, type, magnitude, ability.kind === "emberBrand" ? (ability.durationMs ?? PET_EMBER_BRAND_MS) : PET_ABILITY_STATUS_MS);
+      amount = Math.round(magnitude);
       break;
     }
     case "emberDetonate": {
       // Scheiterling „Funkenregen": legt zuerst Brand an (zählt als Stapel), zündet dann ALLE Glut-Stapel
       // als Sofortschaden (Stapel × value × maxHp, inkl. Glut) und setzt sie auf 0; der Brand bleibt.
+      // claude:2026-12-05T10:31:56+01:00 — 1.5 P7 (Variante A): Brand = burnValue × H je Sekunde (Begleiter-Anteil), Zündung =
+      // Stapel × Koeffizient × H gegen Rüstung.
       if (ability.burnValue && ability.burnValue > 0) {
-        applyEnemyStatus(
-          state,
-          monster,
-          {
-            type: "burn",
-            magnitude: petDotMagnitude(monster.maxHp, ability.burnValue),
-            durationMs: PET_EMBER_DETONATE_BURN_MS,
-          },
-          combatMods(state, content), // claude:2026-10-25T05:50:00+02:00
-        );
+        applyPetDot(state, monster, "burn", petDotMagnitude(hit, ability.burnValue), PET_EMBER_DETONATE_BURN_MS);
       }
       const ec = sideCounters(cs, "enemy");
       const stacks = ec.emberStacks ?? 0;
       if (stacks > 0) {
-        amount = petDamageEnemy(state, stacks * value, monster);
+        amount = petDamageEnemy(state, stacks * value * hit, armor());
         ec.emberStacks = 0;
       }
       break;

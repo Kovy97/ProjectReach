@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { TowerReworkNotice } from "../components/TowerReworkNotice"; // claude:2026-12-06T11:25:44+01:00
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { content } from "@hearthforge/content";
@@ -23,7 +24,10 @@ import {
   contestHitChance,
   dungeonKeyItemId,
   eligibleHealPotions,
-  eliteCombatMonster,
+  effectiveCombatMonster, // claude:2026-12-05T10:16:40+01:00 — Hardmode (1.5)
+  hardAffixVeiledShield,
+  hardmodeMonsterPreview,
+  isHardmode, isAshbound, // claude:2026-12-06T12:58:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: feste Chip-Zeile im Hardmode
   eliteScaledMonster,
   eliteVariantsForZone,
   enemyEffectiveAccuracy,
@@ -41,9 +45,7 @@ import {
   itemCount,
   levelFromXp,
   monsterKills,
-  paragonCombatMonster,
   activeRaidFight, // claude:2026-10-25T11:10:00+02:00 — Raid (1.4.0 Welle 4)
-  raidCombatMonster,
   raidStateOf,
   paragonFloorPreview,
   paragonStatus,
@@ -69,7 +71,14 @@ import { autoEatHealMult, effectiveAutoEatThreshold, effectiveInstanceWeaponEffe
 import { getEliteMonsterSrc, getMonsterSrc } from "../monsters";
 import { AreaTourGuide } from "../components/AreaTourGuide";
 import { ActiveBuffsBar } from "../components/ActiveBuffs";
+import { lootDisplayChance, lootRequirementStatus } from "../util/lootView"; // claude:2026-12-05T08:43:08+01:00 — 1.5 (P3/E4)
 import { DefenseTypeBadge } from "../components/DefenseTypeBadge";
+import { HardAffixChips } from "../components/HardAffixChips"; // claude:2026-12-05T10:55:00+01:00 — Hardmode (1.5)
+import { HardModeNote, RunModeBadge } from "../components/RunModeBadge";
+import { AshboundWarningLine, useAshboundGuard } from "../components/AshboundWarning";
+import { activeAffixViews, enemyWardMax } from "../util/hardmodeView";
+import { useHardPreview } from "../util/useHardPreview";
+import { StatusEffectBadge } from "../components/StatusEffectBadge"; // claude:2026-12-05T08:29:22+01:00 — 1.5 P1 Status-Tooltips
 import { openItemWikiModal } from "../components/ItemWikiModal";
 import { QuantityPicker } from "../components/QuantityPicker";
 import { ConfirmModal, type ConfirmRequest } from "../components/ConfirmModal"; // claude:2026-10-26T01:05:00+02:00 — Raid: Fliehen bestätigen
@@ -824,6 +833,12 @@ function eventText(
           // Ersatz-Platzhalter {pet} und {amount} auflösen.
           let text = flavor.replace("{pet}", petName);
           if (e.amount > 0) text = text.replace("{amount}", String(e.amount));
+          // claude:2026-12-06T13:31:32+01:00 — 1.5 Chef-Quiz 06.12.: schadende Begleiter-Fähigkeiten zeigen die Zahl auch ohne {amount} im Flavor-Text (e.amount = tatsächlicher Schaden nach Rüstungsabzug bzw. Schaden/s bei DoTs)
+          if (e.amount > 0 && !flavor.includes("{amount}")) {
+            const ab = e.ability;
+            if (ab && PET_HIT_ABILITIES.has(ab)) text = t("combat.petLog.damageSuffix").replace("{text}", text).replace("{amount}", String(e.amount));
+            else if (ab && PET_DOT_ABILITIES.has(ab)) text = t("combat.petLog.dotSuffix").replace("{text}", text).replace("{amount}", String(e.amount));
+          }
           return abilityName
             ? t("combat.petLog.abilityLabel").replace("{label}", abilityName).replace("{text}", text)
             : text;
@@ -839,6 +854,10 @@ function eventText(
     }
   }
 }
+
+// claude:2026-12-06T13:31:32+01:00 — 1.5 Chef-Quiz 06.12.: Begleiter-Fähigkeiten, deren Log-amount echter Schaden ist (Sofortschaden nach Rüstung) bzw. Schaden pro Sekunde (DoT); Heilung/Schild/Debuffs bleiben ohne Zahl-Anhang
+const PET_HIT_ABILITIES: ReadonlySet<string> = new Set(["burstDamage", "guaranteedCrit", "armorPierceHit", "multiHit", "lifestealBurst", "currentHpStrike", "crippleStrike", "emberDetonate"]);
+const PET_DOT_ABILITIES: ReadonlySet<string> = new Set(["onHitStatus", "delayedDot", "cripplingPoison", "executeBleed", "emberBrand"]);
 
 function Bar({
   pct,
@@ -1106,13 +1125,15 @@ interface FighterProps {
   /**
    * Elementar-Effekte (28.08.2026): transiente Frost-/Schock-/Gift-Zähler DIESER Seite
    * (`state.combat.elemental.player`/`.enemy`) — für den Live-Zähler im Status-Icon-Tooltip
-   * (Frost n/max, Schock-Verzögerung, Gift-Stapel), s. `statusTooltipExtra`.
+   * (Frost n/max, Schock-Verzögerung, Gift-Stapel). Seit 1.5 liest der Status-Tooltip diese Zähler selbst aus der Engine (`previewStatusEffect`); die Prop bleibt für Aufrufer.
    */
   elemental?: ElementalSideCounters;
   enraged?: boolean;
   enrageLabel?: string;
   regen?: number;
   regenLabel?: string;
+  /** claude:2026-12-05T10:55:00+01:00 — Hardmode (1.5): Eigenschafts-Chips des Gegners unter dem Namen. */
+  affixChips?: JSX.Element | null;
   timerPct: number;
   /** Verbleibende Sekunden bis zum nächsten Schlag (für den mitlaufenden Countdown-Text IM Timer-Balken). */
   timerRemainingSec: number;
@@ -1190,34 +1211,6 @@ function ZoneParticles({
 }
 
 /**
- * Elementar-Effekte (28.08.2026) — Status-Icon-Tooltip: Live-Zähler aus den transienten
- * `state.combat.elemental`-Seiten-Countern (Frost-Anwendungen in Folge, aufsummierte Schock-
- * Verzögerung, Gift-Stapel), ergänzt das bestehende `status.<typ>.desc` (das die Mechanik bereits
- * qualitativ erklärt) um den AKTUELLEN Stand — kompakte Chip-Form ("Frost 2/3"), keine vollen
- * Sätze. burn (Glut) und void (Entzug) haben keinen Zähler (reine Multiplikatoren, die verbleibende
- * Statusdauer steht schon im Basis-Tooltip) und liefern hier bewusst nichts.
- */
-function statusTooltipExtra(type: StatusType, side: ElementalSideCounters | undefined, t: (key: string) => string): string {
-  if (!side) return "";
-  if (type === "frost") {
-    if (side.frozen) return t("combat.tooltip.frostFrozen");
-    if (side.frostStacks > 0) {
-      return t("combat.tooltip.frostCount").replace("{n}", String(side.frostStacks)).replace("{max}", String(FROST_FREEZE_STACKS));
-    }
-    return "";
-  }
-  if (type === "shock" && side.shockDelayMs > 0) {
-    return t("combat.tooltip.shockDelay")
-      .replace("{seconds}", formatSeconds1(side.shockDelayMs / 1000))
-      .replace("{cap}", formatSeconds1(SHOCK_DELAY_CAP_MS / 1000));
-  }
-  if (type === "poison" && side.poisonStacks > 1) {
-    return t("combat.tooltip.poisonCount").replace("{n}", String(side.poisonStacks)).replace("{max}", String(POISON_MAX_STACKS));
-  }
-  return "";
-}
-
-/**
  * Arena-Rework (Chef-GO 2026-07-11): Spieler-Buff-Mini-Chips unten links AUF der Arena-Szene —
  * nur Icon + Restsekunden, der volle Item-Name steht im title-Tooltip. Ersetzt die frühere
  * `fighter-buffs`-Zeile (ActiveBuffsBar) im playerFooter, die als Layout-Zeile das Porträt
@@ -1253,6 +1246,7 @@ function BuffChipsOverlay({ buffs }: { buffs: ActiveBuff[] }): JSX.Element | nul
 // Spieler-Kurzwerte laufen ueber das HUD-Band (BattleHudRibbon).
 function Fighter(props: FighterProps): JSX.Element {
   const { t } = useI18n();
+  const hardRun = useGameSelector((s) => isHardmode(s)); // claude:2026-12-06T12:58:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Hardmode reserviert die Chip-Zeile auf beiden Seiten
   // Ward (Stoff-Klassenschicht, Spec §8): dritte Leiste NUR bei maxWard > 0 (Magier/Stoff-Träger).
   // Platte/Leder liefern wardMax===0 → gar keine Leiste (kein leerer Slot, kein Layout-Sprung).
   const showWard = props.wardMax !== undefined && props.wardMax > 0;
@@ -1382,21 +1376,11 @@ function Fighter(props: FighterProps): JSX.Element {
             Debuffs ↗, Spieler-Buffs ↙, Pet ↘) — nimmt keinen Layout-Platz, Bildgröße bleibt stabil. */}
         {props.effects && props.effects.length > 0 && (
           <div className="fighter-effects fighter-effects-overlay">
-            {props.effects.map((e, i) => {
-              // Elementar-Effekte (28.08.2026): Live-Zähler aus props.elemental (Frost n/max,
-              // Schock-Verzögerung, Gift-Stapel) hinter dem bestehenden Label — Desc — Restzeit an,
-              // OHNE einen zweiten Gedankenstrich einzuführen (Regel: ≤1 Dash pro Text).
-              const extra = statusTooltipExtra(e.type, props.elemental, t);
-              return (
-                <span
-                  key={i}
-                  className="effect-badge"
-                  title={`${t(`status.${e.type}`)} — ${t(`status.${e.type}.desc`)}${extra ? ` (${extra})` : ""} (${Math.ceil(e.remainingMs / 1000)}s)`}
-                >
-                  {renderEffectIcon(e.type)} {Math.ceil(e.remainingMs / 1000)}s
-                </span>
-              );
-            })}
+            {/* claude:2026-12-05T08:29:22+01:00 — 1.5 P1: Chip mit Citadel-Tooltip (Engine-Zahlen: Schaden je Tick/Sekunde, Gesamtschaden, Stapel, Restzeit; Frost-/Schock-/Gift-Zähler
+                stehen jetzt dort statt im title). Spieler-Seite = vom Gegner verursachte Effekte. */}
+            {props.effects.map((e) => (
+              <StatusEffectBadge key={e.type} effect={e} side={props.enemy ? "enemy" : "player"} />
+            ))}
           </div>
         )}
         {props.buffChips}
@@ -1546,6 +1530,8 @@ function Fighter(props: FighterProps): JSX.Element {
             </div>
           </div>
         </div>
+        {/* claude:2026-12-06T12:58:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Im Hardmode feste Chip-Zeile (Spieler + Gegner), damit die LP-Leisten bei Gegnerwechsel nicht springen. */}
+        {hardRun ? <div className="hard-affix-slot">{props.affixChips}</div> : props.affixChips}
         <Bar
           pct={(props.hpCur / props.hpMax) * 100}
           kind={props.hpKind}
@@ -1769,6 +1755,9 @@ function Battle({
   // in beide Kämpfer-Fußzeilen (playerFooter/enemyFooter) gereicht — dezente Ergänzung der
   // bestehenden Stat-Zeile, kein eigener Kasten.
   const prognosis = combatPrognosis(stats, monster);
+  // claude:2026-12-05T10:55:00+01:00 — Hardmode (1.5): Ward-Obergrenze inkl. Verhüllt-Schild und die Eigenschafts-Chips des Gegners (im Normalmodus leer).
+  const enemyWardCap = enemyWardMax(state, monster);
+  const affixViews = activeAffixViews(state, monster);
   const headRates = combatRates(stats, monster, prognosis.playerDPS, playerOffenseSkillLevel(state), levelFromXp(state.skills.vitality?.xp ?? 0)); // claude:2026-10-31T16:34:28+01:00 — Kills/h im Kampfkopf
   const lvl = (id: string): number => levelFromXp(state.skills[id]?.xp ?? 0);
   const enraged = !!(monster.enrage && cs.enemyHp / monster.maxHp <= monster.enrage.belowHpPct);
@@ -3574,7 +3563,7 @@ function Battle({
       showLabels
       entries={[
         { key: "hp", icon: statIcon("hp"), label: t("stat.hp"), value: formatStat(monster.maxHp) },
-        { key: "ward", icon: statIcon("ward"), label: t("stat.wardPool"), value: formatStat(monster.wardCapacity ?? 0) },
+        { key: "ward", icon: statIcon("ward"), label: t("stat.wardPool"), value: formatStat(enemyWardCap) },
         { key: "atk", icon: statIcon("atk"), label: t("combat.dmg"), value: formatStat(monster.damage) },
         { key: "def", icon: statIcon("def"), label: t("stat.defense"), value: formatStat(monster.defense) },
         { key: "acc", icon: statIcon("acc"), label: t("stat.accuracy"), value: formatStat(monster.accuracy) },
@@ -3970,6 +3959,7 @@ function Battle({
               stand hier doppelt (Gegner-Namensschild über der Figur + „Stufe" im Gegner-Band). */}
           <header className="battle-fortress-context">
             <span className="battle-fortress-location">{battleLocation}</span>
+            <RunModeBadge size="sm" className="battle-run-badge" /> {/* claude:2026-12-05T10:55:00+01:00 — Hardmode/Aschegebunden (1.5) */}
           </header>
           {/* codex:2026-08-31T19:24:00+02:00 — Abgenommenes RPG-HUD: zwei ruhige, leichte
               Informationsbaender statt schwerer Karten. Details zeigen ausschliesslich echte
@@ -4030,8 +4020,8 @@ function Battle({
                 level: monster.level,
                 hpCur: cs.enemyHp,
                 hpMax: monster.maxHp,
-                wardCur: cs.enemyWard ?? monster.wardCapacity ?? 0,
-                wardMax: monster.wardCapacity ?? 0,
+                wardCur: cs.enemyWard ?? enemyWardCap, // claude:2026-12-05T10:55:00+01:00 — Hardmode: inkl. Verhüllt-Schild
+                wardMax: enemyWardCap,
                 timerPct: (cs.enemyTimerMs / monster.attackIntervalMs) * 100,
                 timerRemainingSec: enemyTimerRemainingSec,
                 effects: cs.enemyEffects,
@@ -4093,7 +4083,7 @@ function Battle({
                         content={
                           <>
                             <span className="ct-tip-title">{tr(activePet.name)}</span>
-                            <span className="ct-tip-desc">{abilityText(activePet, t, tr)}</span>
+                            <span className="ct-tip-desc">{abilityText(activePet, t, tr, stats)}</span>{/* claude:2026-12-05T11:37:57+01:00 — 1.5: Live-Zahl aus deinem Treffer */}
                           </>
                         }
                       >
@@ -4133,8 +4123,9 @@ function Battle({
                 hpCur={cs.enemyHp}
                 hpMax={monster.maxHp}
                 hpKind="enemy-hp"
-                wardCur={cs.enemyWard ?? monster.wardCapacity ?? 0}
-                wardMax={monster.wardCapacity ?? 0}
+                wardCur={cs.enemyWard ?? enemyWardCap}
+                wardMax={enemyWardCap}
+                affixChips={<HardAffixChips views={affixViews} />}
                 effects={cs.enemyEffects}
                 elemental={cs.elemental?.enemy}
                 enraged={enraged}
@@ -4468,7 +4459,7 @@ function verdictFrameTier(verdict: "strong" | "even" | "risky"): "easy" | "close
  * direkt im Frame).
  */
 function MonsterCard({
-  m,
+  m: mBase,
   cardBg,
   isTaskTarget,
   playerCombatLevel,
@@ -4500,6 +4491,7 @@ function MonsterCard({
 }): JSX.Element {
   const { t, tr } = useI18n();
   const getGameState = useGetGameState();
+  const m = useHardPreview(mBase); // claude:2026-12-05T11:00:00+01:00 — Hardmode (1.5): Werte und Prognose der Karte mit der Hardmode-Instanz
   const monsterSrc = getMonsterSrc(m.id);
   const xpIsZero = combatXpLevelMult(offenseLevel, m.level) === 0;
   const prognosis = combatPrognosis(stats, m);
@@ -4735,7 +4727,7 @@ function formatEliteCountdown(ms: number): string {
  * Champion-Sprungs (EliteMiniWindow → jumpToElite, B1).
  */
 function EliteMonsterCard({
-  m,
+  m: mBase,
   variant,
   zoneId,
   cardBg,
@@ -4757,7 +4749,8 @@ function EliteMonsterCard({
   onFight: () => void;
 }): JSX.Element {
   const { t, tr } = useI18n();
-  const eliteSrc = getEliteMonsterSrc(variant.id, m.id);
+  const m = useHardPreview(mBase); // claude:2026-12-05T11:00:00+01:00 — Hardmode (1.5)
+  const eliteSrc = getEliteMonsterSrc(variant.id, mBase.id);
   const xpIsZero = combatXpLevelMult(offenseLevel, m.level) === 0;
   const prognosis = combatPrognosis(stats, m);
   const diffTier = verdictFrameTier(prognosis.verdict);
@@ -4910,7 +4903,7 @@ function TowerFloorView({
  */
 function ParagonPreviewCard({ preview }: { preview: ParagonFloorPreview }): JSX.Element {
   const { t, tr } = useI18n();
-  const m = preview.monster;
+  const m = useHardPreview(preview.monster); // claude:2026-12-05T11:00:00+01:00 — Hardmode (1.5): Etagen-Vorschau mit Hardmode-Werten (Eigenschaften werden erst beim Kampfbeginn gewürfelt)
   const src = getMonsterSrc(m.id);
   const hasWard = (m.wardCapacity ?? 0) > 0;
   return (
@@ -4978,6 +4971,8 @@ function ParagonPanel({ status }: { status: ParagonStatus }): JSX.Element {
   // ist bereits bezwungen" (currentFloor = checkpoint+1) — genau der Nach-Sieg-Zustand, in dem der
   // Aufstieg der mit Abstand naheliegendste Klick ist. Die Engine-Logik (startParagonFloor) bleibt
   // unverändert; nur die VISUELLE Prominenz des immer schon vorhandenen Buttons ändert sich.
+  const [autoTowerReq, setAutoTowerReq] = useState<ConfirmRequest | null>(null); // claude:2026-12-06T12:58:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.
+  const { guard, modal: ashboundModal } = useAshboundGuard(); // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): Warnung bei Aschegebunden
   const isContinuing = status.currentFloor > 1;
   const label = status.currentFloor <= 1
     ? t("paragon.start")
@@ -4985,6 +4980,7 @@ function ParagonPanel({ status }: { status: ParagonStatus }): JSX.Element {
 
   return (
     <div className="dungeon-progress paragon-panel">
+      <TowerReworkNotice />{/* claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: einmaliger Umbau-Hinweis beim Betreten des Turms */}
       <div className="paragon-panel-head">
         <span className="paragon-floor-display">{t("paragon.floor").replace("{n}", String(status.currentFloor))}</span>
         <span className="paragon-best-display">{t("paragon.best").replace("{n}", String(status.bestFloor))}</span>
@@ -4998,7 +4994,18 @@ function ParagonPanel({ status }: { status: ParagonStatus }): JSX.Element {
             className={`btn-iron dungeon-enter paragon-start-btn${isContinuing ? " paragon-continue-cta" : ""}`}
             disabled={busy || !preview}
             title={disabledReason || undefined}
-            onClick={() => startParagonFloor(state, content)}
+            onClick={() => {
+              // claude:2026-12-06T12:58:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: bei schon gesetztem Auto-Aufstieg warnt der Turmstart vor beidem (Turm + Weiterklettern).
+              if (state.settings.autoParagonAscend && isAshbound(state)) {
+                setAutoTowerReq({
+                  title: t("hardmode.badge.ashbound"),
+                  body: `${t("hardmode.warn.tower")} ${t("hardmode.warn.auto")}`,
+                  confirmLabel: t("hardmode.warn.enter"),
+                  danger: true,
+                  onConfirm: () => startParagonFloor(state, content),
+                });
+              } else guard("tower", () => startParagonFloor(state, content));
+            }}
           >
             {label}
           </button>
@@ -5015,11 +5022,18 @@ function ParagonPanel({ status }: { status: ParagonStatus }): JSX.Element {
             <input
               type="checkbox"
               checked={state.settings.autoParagonAscend}
-              onChange={(e) => { state.settings.autoParagonAscend = e.target.checked; }}
+              onChange={(e) => {
+                const on = e.target.checked;
+                if (on) guard("auto", () => { state.settings.autoParagonAscend = true; });
+                else state.settings.autoParagonAscend = false;
+              }}
             />
             <span className="paragon-auto-ascend-label">{t("paragon.autoAscend.label")}</span>
           </label>
           <p className="paragon-hint muted">{t("paragon.autoAscend.hint")}</p>
+          <AshboundWarningLine kind="tower" />
+          {ashboundModal}
+          <ConfirmModal request={autoTowerReq} onClose={() => setAutoTowerReq(null)} />
         </div>
       </div>
 
@@ -5177,54 +5191,68 @@ function DungeonLootPreview({ loot, bossLoot = [] }: { loot: LootRoll[]; bossLoo
     const discovered = isItemDiscovered(state, roll.itemId);
     const item = content.items[roll.itemId];
     const img = getItemImage(roll.itemId);
-    const pct = formatDropPct(roll.chance);
-    const typ = discovered ? dropTypeLabel(item, t, tr) : "";
+    const shown = lootDisplayChance(state, roll); // claude:2026-12-05T11:05:00+01:00 — Hardmode (1.5): erhöhte Chance sichtbar
+    const pct = formatDropPct(shown.chance);
+    // claude:2026-12-05T08:43:08+01:00 — 1.5 (P3, E4 „alle Drops sofort sichtbar“): Chip ist immer lesbar und klickbar (Item-Wiki), Icon/Name echt statt Silhouette;
+    // „noch nicht gefunden“ nur gedämpft, Anforderungen als ✓/✗ (Logik wie MonsterLoot: util/lootView.ts).
+    const typ = dropTypeLabel(item, t, tr);
+    const name = item ? tr(item.name) : roll.itemId;
+    const req = lootRequirementStatus(state, item);
+    const toolSkill = item?.tool ? content.skills[item.tool.skill] : undefined;
+    const reqTitle = req.chips
+      .map((c) => {
+        const sk = content.skills[c.skillId];
+        const skName = sk ? tr(sk.name) : c.skillId;
+        return req.toolOnly && toolSkill
+          ? t("drops.req.tool").replace("{skill}", tr(toolSkill.name))
+          : t("drops.req.tip").replace("{skill}", skName).replace("{level}", String(c.level)).replace("{have}", String(c.have));
+      })
+      .join(" ");
     return (
       <span
         key={roll.itemId}
-        className={`dungeon-loot-chip${discovered ? "" : " undiscovered"}`}
-        title={discovered ? (item ? tr(item.name) : roll.itemId) : t("dungeon.lootPreview.undiscovered")}
-        role={discovered ? "button" : undefined}
-        tabIndex={discovered ? 0 : undefined}
-        onClick={
-          discovered
-            ? (e) => {
-                e.stopPropagation();
-                openItemWikiModal(roll.itemId);
-              }
-            : undefined
-        }
-        onKeyDown={
-          discovered
-            ? (e) => {
-                if (e.key !== "Enter" && e.key !== " ") return;
-                e.preventDefault();
-                e.stopPropagation();
-                openItemWikiModal(roll.itemId);
-              }
-            : undefined
-        }
+        className={`dungeon-loot-chip${discovered ? "" : " undiscovered"}${req.usable ? "" : " is-locked"}`}
+        title={[name, discovered ? "" : t("drops.notFound.tip"), reqTitle].filter(Boolean).join(" · ")}
+        role="button"
+        tabIndex={0}
+        onClick={(e) => {
+          e.stopPropagation();
+          openItemWikiModal(roll.itemId);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          e.stopPropagation();
+          openItemWikiModal(roll.itemId);
+        }}
       >
-        <span className={`drop-icon${discovered ? " clickable" : " undiscovered"}`}>
+        <span className="drop-icon clickable">
           {img ? (
             <img
               loading="lazy"
               decoding="async"
               src={img}
               alt=""
-              className={`drop-icon-img pixelart${discovered ? "" : " drop-icon-silhouette"}`}
+              className={`drop-icon-img pixelart${discovered ? "" : " drop-icon-unfound"}`}
             />
-          ) : discovered ? (
-            item?.icon ?? "▪"
           ) : (
-            "?"
+            item?.icon ?? "▪"
           )}
           {discovered && (
             <span className="dungeon-loot-check" aria-hidden="true">✓</span>
           )}
         </span>
-        <span className="dungeon-loot-pct">{pct}</span>
+        <span className={`dungeon-loot-pct${shown.boosted ? " is-hard-boosted" : ""}`} title={shown.boosted ? t("hardmode.loot.boosted") : undefined}>{pct}</span>
         {typ && <span className="dungeon-loot-type muted">{typ}</span>}
+        {req.chips.map((c) => {
+          const sk = content.skills[c.skillId];
+          const ok = c.met; // claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test: Zeile nach eigener Stufe färben
+          return (
+            <span key={c.skillId} className={`bjw-loot-req ${ok ? "is-met" : "is-unmet"}`}>
+              {ok ? "✓" : "✗"} {sk ? tr(sk.name) : c.skillId} {c.level}
+            </span>
+          );
+        })}
       </span>
     );
   };
@@ -5297,6 +5325,19 @@ function MonsterSelectImpl(): JSX.Element {
   const { t, tr } = useI18n();
   const [zoneId, setZoneId] = useState<string | null>(() => lastZoneId);
   const [towerFloor, setTowerFloor] = useState<number | null>(null);
+  // claude:2026-12-06T13:03:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Eine Zone zu ÖFFNEN (Wechsel von null/anderer Zone auf eine Zone) scrollt nach oben statt die Position der Zonenliste zu erben.
+  // Der Start-Wert ist die beim Mount schon offene Zone, die Rückkehr aus dem Kampf (Remount) behält also weiter die Position.
+  const prevOpenZoneRef = useRef<string | null>(zoneId);
+  useLayoutEffect(() => {
+    if (zoneId !== null && prevOpenZoneRef.current !== zoneId) {
+      let el: HTMLElement | null = document.querySelector(".combat-select");
+      while (el) {
+        if (/(auto|scroll)/.test(window.getComputedStyle(el).overflowY)) el.scrollTop = 0;
+        el = el.parentElement;
+      }
+    }
+    prevOpenZoneRef.current = zoneId;
+  }, [zoneId]);
   // UI-Brainstorm A8 (2026-07-24, -ergonomie.md §4.2): dasselbe `invf-search`-Sucheingabe-Idiom wie
   // SkillPage/Bank/Shop, hier über der Zonen-/Dungeon-/Turm-Übersicht — die Liste (~10 Zonen +
   // ~8 Dungeons + 5 Turm-Etagen) wächst mit der laufenden Content-Erweiterung nur weiter und hatte
@@ -5495,6 +5536,7 @@ function MonsterSelectImpl(): JSX.Element {
     return (
       <div className="combat-select">
         <h2 className="block-heading">{t("combat.chooseZone")}</h2>
+        <HardModeNote /> {/* claude:2026-12-05T11:10:00+01:00 — Hardmode (1.5) */}
         {/* UI-Brainstorm A8 (2026-07-24, -ergonomie.md §4.2): dasselbe `invf-search`-Sucheingabe-
             Idiom wie SkillPage/Bank/Shop — die Übersicht (~10 Zonen + ~8 Dungeons + 5 Turm-Etagen +
             Paragon) hatte bisher gar kein Filter, obwohl sie mit der laufenden Content-Erweiterung
@@ -5754,6 +5796,8 @@ function MonsterSelectImpl(): JSX.Element {
                       {levelOk && (
                         <>{t("combat.dungeonLevel").replace("{n}", String(d.requiredLevel))} · </>
                       )}
+                      {/* claude:2026-12-06T12:58:00+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Hardmode-Zusatz zur Empfehlung */}
+                      {isHardmode(state) && <span className="dungeon-hard-rec">{t("combat.dungeonHardRec")} · </span>}
                       {/* Task #342 U2: Kreaturen-Band der Wellen, zur Laufzeit aus `encounters`
                           abgeleitet — macht z.B. die goblin_warband-Wand lesbar ("Kampfstufe 45 ·
                           Kreaturen Lv 50–60" statt einer stillen Überraschung).
@@ -5944,6 +5988,7 @@ function MonsterSelectImpl(): JSX.Element {
         </button>
         <h2 className="block-heading">{tr(group.zone.name)}</h2>
       </div>
+      <HardModeNote /> {/* claude:2026-12-05T11:10:00+01:00 — Hardmode (1.5) */}
 
       <div className="monster-grid">
           {eliteVariant2 && eliteScaled && zoneEliteActive2 && (
@@ -6025,7 +6070,10 @@ function CombatFoodAutoEat(): JSX.Element {
   // gleiches Muster wie ItemTooltip.tsx.
   const effHeal = selFood ? Math.round(consumableHeal(selFood, maxHp) * healMult) : 0;
   // claude:2026-10-31T16:34:28+01:00 — Ideen-Welle 1.4.2: Essen-Reichweite gegen das aktuelle Ziel (Vorrat = Inventar + Bank, Auto-Essen zieht aus der Bank nach).
-  const reachMonster = state.combat.monsterId ? content.monsters[state.combat.monsterId] : undefined;
+  // claude:2026-12-05T11:10:00+01:00 — Hardmode (1.5): Reichweite gegen die effektive Instanz des laufenden Gegners (Hardmode-Werte, Eigenschaften, Bossphase).
+  const reachMonster = state.combat.monsterId
+    ? effectiveCombatMonster(state, content) ?? content.monsters[state.combat.monsterId]
+    : undefined;
   const foodSupply = selCount;
   let reach: { unlimited: boolean; sec: number } | null = null;
   if (selFood && reachMonster && effHeal > 0 && foodSupply > 0) {
@@ -6378,7 +6426,7 @@ function CombatAutoPotion(): JSX.Element {
               onMouseLeave={() => tooltip.hide()}
             >
               {img ? <img loading="lazy" decoding="async" src={img} alt="" /> : <span>{item?.icon ?? (POTION_ICON_URL ? <img loading="lazy" decoding="async" src={POTION_ICON_URL} alt="" className="ui-icon" /> : "🧪")}</span>}
-              <span className="cl-food-btn-qty">{itemCount(state.inventory, id)}</span>
+              <span className="cl-food-btn-qty">{formatNum(autoConsumeStock(state, id))}</span>{/* claude:2026-12-05T08:30:54+01:00 — 1.5 P1c: Auto-Trank zieht aus Inventar + Bank, die Zahl auch (wie selCount oben) */}
             </button>
           );
         })}
@@ -6852,11 +6900,10 @@ function findScrollContainer(root: HTMLElement | null): HTMLElement | null {
  * aus dem Content entfernt, während er lief) — der Aufrufer fällt dann auf den normalen
  * Katalog-Eintrag zurück, exakt wie beim Paragon-Fallback direkt daneben.
  */
-function eliteDisplayMonster(state: GameState, contentDb: typeof content): MonsterDef | undefined {
-  const scaled = eliteCombatMonster(state, contentDb);
-  if (!scaled) return undefined;
-  const variant = state.combat.eliteVariantId ? contentDb.elites?.[state.combat.eliteVariantId] : undefined;
-  return variant ? { ...scaled, name: variant.name } : scaled;
+function withEliteTitle(state: GameState, effective: MonsterDef | undefined): MonsterDef | undefined {
+  if (!effective || !state.combat.eliteVariantId) return effective;
+  const variant = content.elites?.[state.combat.eliteVariantId];
+  return variant ? { ...effective, name: variant.name } : effective;
 }
 
 export function CombatPage(): JSX.Element {
@@ -6906,13 +6953,12 @@ export function CombatPage(): JSX.Element {
   // Kampf unverändert UND schützt defensiv, falls `paragonCombatMonster` mal `undefined` liefert
   // (Rotation passt nicht mehr zur persistierten monsterId, s. dortige JSDoc).
   // Elite-/World-Spawns (Phase 3, Task 3): dieselbe Andockstelle für einen laufenden Elite-Kampf
-  // (`eliteVariantId` gesetzt) — s. `eliteDisplayMonster`-JSDoc oben für den Titel-Override.
+  // (`eliteVariantId` gesetzt) — s. `withEliteTitle`-JSDoc oben für den Titel-Override.
+  // claude:2026-12-05T10:16:40+01:00 — Hardmode (1.5): DIE effektive Instanz kommt jetzt aus der Engine (`effectiveCombatMonster`: Paragon → Elite → Raid → Content,
+  // im Hardmode grundskaliert, mit Bossphase und Eigenschaften, identisch mit `combatStep`). Im Normalmodus liefert sie dieselben Werte wie
+  // die früheren Einzel-Andockstellen; nur der Elite-Titel wird weiter hier als Anzeige-Name aufgesetzt (s. `eliteDisplayMonster`).
   const monster = state.combat.monsterId
-    ? (state.combat.paragonFloor ? paragonCombatMonster(state, content) : undefined)
-        // claude:2026-10-25T11:10:00+02:00 — Raid: skalierte Instanz (HP/Ward/Werte der Stufe) wie bei Paragon/Elite.
-        ?? (state.combat.dungeonId && isRaidRoomId(state.combat.dungeonId) ? raidCombatMonster(state, content) : undefined)
-        ?? (state.combat.eliteVariantId ? eliteDisplayMonster(state, content) : undefined)
-        ?? content.monsters[state.combat.monsterId]
+    ? withEliteTitle(state, effectiveCombatMonster(state, content)) ?? content.monsters[state.combat.monsterId]
     : null;
 
   // Scroll-Anker (Welle KK #7a/#8c, Fun-Retest Aldric/Grete "Nach-Sieg-Rauswurf"/"Scroll-Reset nach

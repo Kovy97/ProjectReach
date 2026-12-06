@@ -11,7 +11,7 @@ import type {
 } from "@hearthforge/shared";
 import { CAMP_MAX_BUILDING_LEVEL, campBoostSum } from "@hearthforge/shared";
 import { levelFromXp } from "./leveling";
-import { itemCount, removeItem, canHold } from "./inventory";
+import { itemCount, removeItem, canHold, freeSlots, MAX_STACK } from "./inventory"; // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: Platzprüfung für Mehr-Stück-Ausstoß
 import { canDeposit } from "./bank";
 import { grantLoot } from "./mail";
 import { campBoostCached, campBuildingLevel } from "./camp";
@@ -33,6 +33,18 @@ import { campBoostCached, campBuildingLevel } from "./camp";
  *  3. KEINE Preservation, KEIN Doppelertrag — strikt 1 Rezept-Ausstoß je Durchlauf.
  *  4. KEINE Zeit aus dem Nichts — `accMs` sammelt ausschließlich GETICKTE Spielzeit; ohne
  *     gebautes Gebäude (Rate 0) und ohne gewähltes Rezept passiert gar nichts.
+ *
+ * claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2 (Spieler-Report, Chef-Vorgabe E2): ab
+ * Räucherhaus-Stufe III laufen zusätzlich die MEHR-Zutaten-Rezepte aus „Eintöpfe & Festmahle"
+ * und „Feldfrüchte & Backwaren" (`REFINE_EXTENSIONS`). Die vier Regeln gelten unverändert: alle
+ * Zutaten werden je Durchlauf in exakter Rezeptmenge verbraucht (alles oder nichts), der Ausstoß
+ * bleibt der EINE garantierte Rezept-Output (bei Festmahlen 2–4 Stück je Durchlauf, genau wie beim
+ * aktiven Kochen), kein RNG, kein XP. Die Rate zählt Durchläufe pro Stunde (20/40/60); für die
+ * Erweiterungs-Rezepte ist sie seit Chef-Entscheid E6 (claude:2026-12-05T08:59:57+01:00) an die
+ * Rezeptdauer gekoppelt (höchstens 20 % der aktiven Grundrate, `recipeRateFor`). Stufe I/II und
+ * alle Basisrezepte verhalten sich exakt wie vorher. Die Stufe ist Spielstand, keine Struktur:
+ * `isRefineRecipe` sagt „irgendwann zulässig", die Stufe prüfen die Verben und der Tick
+ * (`refineRecipeUnlocked`).
  *
  * DETERMINISMUS offline==online: die Verarbeitung ist reine Akkumulator-Arithmetik
  * (`accMs += dtMs`, dann so viele Durchläufe wie hineinpassen). Bei KONSTANTEM Input/Platz ist sie
@@ -67,6 +79,47 @@ const REFINE_SKILL: Record<RefineKind, "smithing" | "cooking"> = {
 const REFINE_PREFIX: Record<RefineKind, string> = {
   smeltRate: "smelt_",
   smokeRate: "cook_",
+};
+
+/**
+ * claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2 (Chef-Vorgabe E2): Stufen-Erweiterung einer
+ * Anlage. Ab `minLevel` dürfen zusätzlich Rezepte der genannten Kategorien mit MEHREREN Zutaten
+ * laufen (je Zutat eine eigene Ware, jede Menge > 0). Alle übrigen Bedingungen (fester Einzel-
+ * Output, kein `successBase`) bleiben. Rezepte, die schon die Basisform erfüllen (1 Zutat bzw.
+ * 1 Hauptstoff + Kohle), bleiben ab Stufe I zulässig, auch in diesen Kategorien — Stufe I/II
+ * verhalten sich damit exakt wie vor 1.5. Der Schmelzofen hat keine Erweiterung (Legierungen wie
+ * `smelt_bronze` bleiben aktives Handwerk).
+ */
+interface RefineExtension {
+  /** Ausbaustufe, ab der die Erweiterung greift. */
+  minLevel: number;
+  /** `ActionDef.category`-IDs, deren Mehr-Zutaten-Rezepte ab `minLevel` laufen. */
+  categories: readonly string[];
+}
+
+const REFINE_EXTENSIONS: Partial<Record<RefineKind, RefineExtension>> = {
+  // Stufe III = Endstufe des Räucherhauses (Spieler-Vorschlag, Chef-Vorgabe E2).
+  smokeRate: { minLevel: 3, categories: ["cook_feasts", "cook_crops"] },
+};
+
+/**
+ * claude:2026-12-05T08:59:57+01:00 — Update 1.5 P2, Chef-Entscheid E6: Höchstanteil (in Prozent) an
+ * der AKTIVEN Grundrate eines Rezepts, den die Anlage bei Erweiterungs-Rezepten liefern darf.
+ * Aktive Grundrate = 3 600 000 / `durationMs` Aktionen pro Stunde (ohne Boosts, Bezug wie
+ * encampment-balance.md §4). 20 % = der Höchstwert der bisherigen 1-Zutat-Rezepte (`cook_idolscale`
+ * 12 s bei 60/h); die 30-%-Leitplanke aus §4 bleibt damit sicher eingehalten. Basisrezepte sind
+ * davon nicht betroffen (Rate unverändert, bit-gleich).
+ */
+const REFINE_EXTENSION_MAX_SHARE_PCT = 20;
+
+/**
+ * Zeigt die Rezeptwahl dieser Anlage Gruppen (je Kategorie)? Das Räucherhaus ja (Fisch, Fleisch,
+ * Eintöpfe, Feldfrüchte), der Schmelzofen nein: dort trägt jedes Barren-Rezept seine eigene
+ * Kategorie, Gruppen wären lauter Einzeiler.
+ */
+const REFINE_GROUPED: Record<RefineKind, boolean> = {
+  smeltRate: false,
+  smokeRate: true,
 };
 
 // ── Gebäude-Auflösung ───────────────────────────────────────────────────────────────────────────
@@ -139,6 +192,98 @@ export function refineMsPerRun(rate: number): number {
 }
 
 /**
+ * claude:2026-12-05T08:59:57+01:00 — Update 1.5 P2, Chef-Entscheid E6: Durchläufe pro Stunde für EIN
+ * Rezept bei der Gebäude-Rate `buildingRate` (20/40/60).
+ *
+ *  - Basisrezepte (`minLevel` 1, alles von vor 1.5): exakt `buildingRate` — bit-gleich.
+ *  - Erweiterungs-Rezepte (erst ab Stufe III zulässig): an die Rezeptdauer gekoppelt,
+ *      min(buildingRate, max(1, floor(3 600 000 × 20 / (100 × durationMs)))),
+ *    also höchstens `REFINE_EXTENSION_MAX_SHARE_PCT` (20 %) der aktiven Grundrate, nie schneller als
+ *    das Gebäude und nie 0 (mindestens 1 Durchlauf/h). Reine Ganzzahl-Arithmetik auf Katalog-Werten
+ *    (Basis-`durationMs`, keine Spielstand-Boosts) ⇒ deterministisch und offline == online.
+ *
+ * Ungültige Dauer (≤ 0 / nicht endlich) ⇒ keine Kopplung (aktive Grundrate wäre unendlich, der Anteil 0).
+ */
+function recipeRateFor(buildingRate: number, action: ActionDef, minLevel: number | null): number {
+  if (minLevel === null || minLevel <= 1) return buildingRate;
+  if (!(buildingRate > 0)) return buildingRate;
+  const d = action.durationMs;
+  if (typeof d !== "number" || !Number.isFinite(d) || d <= 0) return buildingRate;
+  const cap = Math.max(1, Math.floor((MS_PER_HOUR * REFINE_EXTENSION_MAX_SHARE_PCT) / (100 * d)));
+  return Math.min(buildingRate, cap);
+}
+
+/**
+ * claude:2026-12-05T08:59:57+01:00 — E6: Durchläufe pro Stunde für `action` auf der AKTUELLEN Stufe
+ * dieser Anlage (dieselbe Zahl, mit der der Tick rechnet). Stück pro Stunde = Wert × `loot[0].min`.
+ * 0, wenn die Anlage nicht steht. Für Basisrezepte identisch mit `refineRatePerHour`.
+ */
+export function refineRecipeRatePerHour(
+  state: GameState,
+  content: ContentDB,
+  action: ActionDef,
+  kind: RefineKind,
+): number {
+  return recipeRateFor(refineRatePerHour(state, content, kind), action, refineRecipeMinLevel(action, kind));
+}
+
+/**
+ * claude:2026-12-05T08:59:57+01:00 — E6: wie `refineRecipeRatePerHour`, aber für eine angenommene
+ * Ausbaustufe `level` (Katalog-Summe der Stufen 1..level) — für die Vorschau eines noch gesperrten
+ * Rezepts („ab Stufe III: 30 Durchläufe pro Stunde"). Spielstand-unabhängig.
+ */
+export function refineRecipeRateAtLevel(
+  content: ContentDB,
+  action: ActionDef,
+  kind: RefineKind,
+  level: number,
+): number {
+  return recipeRateFor(refineRateAtLevel(content, kind, level), action, refineRecipeMinLevel(action, kind));
+}
+
+/** Gebäude-Rate einer Anlage für eine angenommene Ausbaustufe (Katalog, ohne Spielstand). */
+function refineRateAtLevel(content: ContentDB, kind: RefineKind, level: number): number {
+  const id = refineBuildingId(content, kind);
+  if (!id) return 0;
+  const camp = { buildings: { [id]: level } } as unknown as CampState;
+  return Math.max(0, campBoostSum(camp, content.campBuildings, kind as CampBoostKind));
+}
+
+/** Ausbaustufe eines Gebäudes direkt aus einem `CampState` (dieselbe Normalisierung wie camp.ts `campBuildingLevel`). */
+function campLevelOf(camp: CampState | null | undefined, buildingId: CampBuildingId | null): number {
+  if (!buildingId) return 0;
+  const raw = camp && typeof camp === "object" ? camp.buildings?.[buildingId] : undefined;
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(CAMP_MAX_BUILDING_LEVEL, Math.floor(raw)));
+}
+
+/**
+ * Cache: das Erweiterungs-Rezept mit der LÄNGSTEN Basisdauer je Anlage (= kleinste gekoppelte Rate,
+ * längster Durchlauf). Reine Funktion der Content-Identität, Muster `buildingIdCache`.
+ */
+const slowestExtensionCache = new WeakMap<ContentDB, Partial<Record<RefineKind, ActionDef | null>>>();
+
+function slowestExtensionAction(content: ContentDB, kind: RefineKind): ActionDef | null {
+  let entry = slowestExtensionCache.get(content);
+  if (!entry) {
+    entry = {};
+    slowestExtensionCache.set(content, entry);
+  }
+  const cached = entry[kind];
+  if (cached !== undefined) return cached;
+  let found: ActionDef | null = null;
+  for (const action of Object.values(content.actions)) {
+    const minLevel = refineRecipeMinLevel(action, kind);
+    if (minLevel === null || minLevel <= 1) continue;
+    const d = action.durationMs;
+    if (typeof d !== "number" || !Number.isFinite(d) || d <= 0) continue;
+    if (!found || d > found.durationMs) found = action;
+  }
+  entry[kind] = found;
+  return found;
+}
+
+/**
  * Die LÄNGSTE Durchlauf-Dauer, die ein Slot laut Katalog je tragen kann — die Rate der ERSTEN
  * (langsamsten) Stufe. Reiner Katalog-Wert, unabhängig vom Spielstand; Rückfall auf eine Stunde,
  * wenn der Katalog die Anlage gar nicht kennt (nie Infinity: der Wert landet als Klemme in einem
@@ -168,43 +313,88 @@ function slowestMsPerRun(content: ContentDB, kind: RefineKind): number {
  *
  * Ohne gebaute Anlage (Rate 0, `msPerRun` = Infinity) tickt der Slot gar nicht — statt ihn auf
  * einen willkürlichen Wert zu stutzen, gilt dann die längste je legitime Dauer (`slowestMsPerRun`).
+ *
+ * claude:2026-12-05T08:59:57+01:00 — Update 1.5 P2, E6: Erweiterungs-Rezepte laufen langsamer als
+ * die Gebäude-Rate (an die Rezeptdauer gekoppelt, `recipeRateFor`); ihr Akkumulator lädt legitim bis
+ * auf IHREN längeren Durchlauf auf (Räucherhaus III, Soulfire-Bankett 30/h ⇒ 120 000 ms). Damit der
+ * Load diesen Fortschritt nicht abschneidet (derselbe Fehler wie Audit #363), ist die Klemme ab der
+ * Erweiterungs-Stufe der längste Durchlauf, den IRGENDEIN dort laufendes Rezept haben kann. Ohne
+ * Erweiterung bzw. unterhalb ihrer Stufe (Schmelzofen, Räucherhaus I/II) bleibt der Wert bit-gleich.
+ * Die Signatur bleibt rezeptunabhängig: persistence-Sanitize ruft sie unverändert auf.
  */
 export function refineAccCapMs(
   camp: CampState | null | undefined,
   content: ContentDB,
   kind: RefineKind,
 ): number {
-  const perRun = refineMsPerRun(campBoostSum(camp, content.campBuildings, kind as CampBoostKind));
-  return Number.isFinite(perRun) ? perRun : slowestMsPerRun(content, kind);
+  const buildingRate = campBoostSum(camp, content.campBuildings, kind as CampBoostKind);
+  const perRun = refineMsPerRun(buildingRate);
+  if (!Number.isFinite(perRun)) return slowestMsPerRun(content, kind);
+  const ext = REFINE_EXTENSIONS[kind];
+  if (!ext || !tierAllows(campLevelOf(camp, refineBuildingId(content, kind)), ext.minLevel)) return perRun;
+  const slowest = slowestExtensionAction(content, kind);
+  if (!slowest) return perRun;
+  return Math.max(perRun, refineMsPerRun(recipeRateFor(buildingRate, slowest, ext.minLevel)));
 }
 
-// ── Rezept-Eligibility („beherrschte 1-Input-Basisrezepte") ─────────────────────────────────────
+// ── Rezept-Eligibility („beherrschte Basisrezepte" + Stufen-Erweiterung) ─────────────────────────
 
 /**
- * Ist `action` ein für `kind` zulässiges Veredelungs-Rezept? Die Bedingungen kommen 1:1 aus
- * balance.md §4.1/§4.2 — sie halten Balance UND Determinismus sauber:
+ * Ab welcher Ausbaustufe darf `action` in der Anlage `kind` laufen? `null` = nie (unzulässig).
+ * Die Basis-Bedingungen kommen 1:1 aus balance.md §4.1/§4.2 — sie halten Balance UND Determinismus
+ * sauber:
  *
  *  (a) richtiger Skill (Schmelzofen Smithing / Räucherhaus Cooking) und richtiges ID-Präfix,
  *  (b) GENAU EIN Haupt-Input („1-Input-Basisrezepte") — mehrzutatige Legierungen (`smelt_bronze`)
- *      und Bankette/Eintöpfe bleiben bewusst aktives Handwerk („das beste Essen bleibt
- *      handgemacht") — PLUS optional `coal` als zweiter, vollständig verbrauchter Input (Sim-
- *      Report §2.1, Task #366 P1: ab `smelt_steel` braucht JEDE Schmelzrezept-Stufe zusätzlich
- *      Kohle; ohne diese Ausnahme qualifizierten nur 2 von 14 `smelt_*`-Rezepten für den
- *      65 000-Gold-Schmelzofen). Zwei Nicht-Kohle-Zutaten oder zwei Kohle-Einträge bleiben
- *      unzulässig — nur GENAU „1 Hauptstoff + optional Kohle" ist erlaubt.
+ *      bleiben bewusst aktives Handwerk — PLUS optional `coal` als zweiter, vollständig
+ *      verbrauchter Input (Sim-Report §2.1, Task #366 P1: ab `smelt_steel` braucht JEDE
+ *      Schmelzrezept-Stufe zusätzlich Kohle; ohne diese Ausnahme qualifizierten nur 2 von 14
+ *      `smelt_*`-Rezepten für den 65 000-Gold-Schmelzofen). Zwei Nicht-Kohle-Zutaten oder zwei
+ *      Kohle-Einträge bleiben in der Basisform unzulässig — nur GENAU „1 Hauptstoff + optional
+ *      Kohle". Diese Rezepte laufen ab Stufe I (Rückgabe 1).
  *  (c) GENAU EIN garantierter, deterministischer Output: ein Loot-Roll mit `chance >= 1` und
  *      `min === max`. Alles andere bräuchte einen RNG-Zug — verboten (Regel 1).
  *  (d) KEINE Erfolgs-/Fehlschlag-Mechanik (`successBase`): auch die bräuchte einen Wurf.
  *
- * Die LEVEL-Anforderung prüft `refineRecipeKnown` separat (sie hängt am Spielstand, nicht am
- * Rezept) — so bleibt diese Funktion eine reine Content-Aussage und ist auch für die UI-Liste
- * („welche Rezepte gibt es überhaupt?") brauchbar.
+ * claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2: erfüllt ein Rezept (a), (c) und (d), aber nicht
+ * die Basisform (b), greift die Stufen-Erweiterung der Anlage (`REFINE_EXTENSIONS`): liegt es in
+ * einer Erweiterungs-Kategorie und hat es mehrere verschiedene Zutaten mit Menge > 0, ist es ab
+ * `minLevel` zulässig (Räucherhaus: Eintöpfe & Festmahle, Feldfrüchte & Backwaren ab Stufe III).
+ *
+ * Reine Content-Aussage (kein Spielstand): Skill-Level (`refineRecipeKnown`) und Ausbaustufe
+ * (`refineRecipeUnlocked`) prüfen Verben und Tick separat.
+ */
+export function refineRecipeMinLevel(action: ActionDef | undefined, kind: RefineKind): number | null {
+  if (!action) return null;
+  if (action.skill !== REFINE_SKILL[kind]) return null;
+  if (!action.id.startsWith(REFINE_PREFIX[kind])) return null;
+  if (!action.inputs || !hasDeterministicOutput(action)) return null;
+  if (hasEligibleInputShape(action.inputs)) return 1;
+  const ext = REFINE_EXTENSIONS[kind];
+  if (
+    ext &&
+    typeof action.category === "string" &&
+    ext.categories.includes(action.category) &&
+    hasExtendedInputShape(action.inputs)
+  ) {
+    return ext.minLevel;
+  }
+  return null;
+}
+
+/**
+ * Ist `action` ein für `kind` zulässiges Veredelungs-Rezept — auf IRGENDEINER Ausbaustufe?
+ * Der strukturelle Zulässigkeits-Test, den auch persistence-Sanitize für `camp.refine` nutzt:
+ * ein gewähltes Stufe-III-Rezept übersteht so jedes Laden (die Stufe ist Spielstand, genau wie
+ * das Skill-Level, und wird nie beim Laden geprüft). Vor 1.5 hieß „zulässig" nur Basisform; für
+ * den Schmelzofen und alle Basisrezepte ist das Ergebnis unverändert.
  */
 export function isRefineRecipe(action: ActionDef | undefined, kind: RefineKind): boolean {
-  if (!action) return false;
-  if (action.skill !== REFINE_SKILL[kind]) return false;
-  if (!action.id.startsWith(REFINE_PREFIX[kind])) return false;
-  if (!action.inputs || !hasEligibleInputShape(action.inputs)) return false;
+  return refineRecipeMinLevel(action, kind) !== null;
+}
+
+/** Bedingungen (c) und (d): genau ein fester, garantierter Ausstoß ohne Erfolgswurf. */
+function hasDeterministicOutput(action: ActionDef): boolean {
   if (action.successBase !== undefined) return false;
   if (!Array.isArray(action.loot) || action.loot.length !== 1) return false;
   const out = action.loot[0]!;
@@ -231,6 +421,23 @@ function hasEligibleInputShape(inputs: { itemId: ItemId; qty: number }[]): boole
   return false;
 }
 
+/**
+ * claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2: Input-Form der Stufen-Erweiterung. Mindestens
+ * zwei Einträge, jeder mit Ware und endlicher Menge > 0, und KEINE Ware doppelt: nur so ist die
+ * Vorab-Prüfung „reicht jede Zutat?" in `tickOneRefinery` exakt (zwei Einträge derselben Ware
+ * könnten einzeln reichen und zusammen nicht — dann gäbe es eine Teilabbuchung). Ohne Allokation,
+ * weil der Tick diese Prüfung bei gesetztem Rezept pro Spiel-Tick durchläuft.
+ */
+function hasExtendedInputShape(inputs: { itemId: ItemId; qty: number }[]): boolean {
+  if (inputs.length < 2) return false;
+  for (let i = 0; i < inputs.length; i++) {
+    const input = inputs[i]!;
+    if (!input.itemId || !(input.qty > 0) || !Number.isFinite(input.qty)) return false;
+    for (let j = 0; j < i; j++) if (inputs[j]!.itemId === input.itemId) return false;
+  }
+  return true;
+}
+
 /** Beherrscht der Spieler das Rezept? (Skill-Level ≥ `levelRequired`, balance.md §4.2.) */
 export function refineRecipeKnown(state: GameState, action: ActionDef): boolean {
   const required = action.levelRequired ?? 1;
@@ -238,8 +445,36 @@ export function refineRecipeKnown(state: GameState, action: ActionDef): boolean 
 }
 
 /**
- * Alle für dieses Gebäude WÄHLBAREN Rezepte (zulässig + beherrscht), in Katalog-Reihenfolge —
- * die Datenquelle der Rezeptwahl-UI (Karten-UI-Anforderung, s. Task-Abgabe).
+ * claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2: die Stufen-Freischaltung als reine Zahlenfrage.
+ * Basisrezepte (`minLevel` 1) gelten unabhängig von der Stufe als freigeschaltet (ob die Anlage
+ * überhaupt steht, prüfen die Verben separat als `not_built`, der Tick über Rate 0) — damit bleibt
+ * jeder bisherige Pfad bit-identisch.
+ */
+function tierAllows(buildingLevel: number, minLevel: number): boolean {
+  return minLevel <= 1 || buildingLevel >= minLevel;
+}
+
+/**
+ * claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2: Läuft `action` auf der AKTUELLEN Ausbaustufe
+ * dieser Anlage? false für unzulässige Rezepte. Das Skill-Level prüft `refineRecipeKnown`.
+ */
+export function refineRecipeUnlocked(
+  state: GameState,
+  content: ContentDB,
+  action: ActionDef | undefined,
+  kind: RefineKind,
+): boolean {
+  const minLevel = refineRecipeMinLevel(action, kind);
+  if (minLevel === null) return false;
+  const buildingId = refineBuildingId(content, kind);
+  if (!buildingId) return false;
+  return tierAllows(campBuildingLevel(state, buildingId), minLevel);
+}
+
+/**
+ * Alle für dieses Gebäude WÄHLBAREN Rezepte (zulässig + beherrscht + auf der aktuellen Stufe
+ * freigeschaltet), in Katalog-Reihenfolge. Gruppierte Anzeige inkl. gesperrter Rezepte:
+ * `refineRecipeGroups`.
  */
 export function availableRefineRecipes(
   state: GameState,
@@ -248,11 +483,131 @@ export function availableRefineRecipes(
 ): ActionDef[] {
   const kind = refineKindOf(content, buildingId);
   if (!kind) return [];
+  const level = campBuildingLevel(state, buildingId);
   const out: ActionDef[] = [];
   for (const action of Object.values(content.actions)) {
-    if (isRefineRecipe(action, kind) && refineRecipeKnown(state, action)) out.push(action);
+    const minLevel = refineRecipeMinLevel(action, kind);
+    if (minLevel === null || !tierAllows(level, minLevel)) continue;
+    if (refineRecipeKnown(state, action)) out.push(action);
   }
   return out;
+}
+
+// ── Rezeptwahl-Übersicht (UI-Datenquelle, Update 1.5 P2) ────────────────────────────────────────
+
+/**
+ * Warum verarbeitet eine Anlage ein Rezept ihrer Gruppe NIE? Vertrag für die UI-Texte
+ * (`newhaven.refine.excluded.<grund>`).
+ *  - `success_roll`: das Rezept kann misslingen (`successBase`) — bräuchte einen Wurf.
+ *  - `random_output`: Ertrag nicht fest (mehrere Produkte, Chance < 1 oder Spanne min ≠ max).
+ *  - `input_shape`: die Zutatenliste passt nicht (z.B. eine Ware doppelt, oder mehrere Zutaten
+ *    außerhalb einer Erweiterungs-Kategorie).
+ */
+export type RefineExclusionReason = "success_roll" | "random_output" | "input_shape";
+
+/**
+ * claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2: Grund der Unzulässigkeit (null = zulässig, ggf.
+ * nur stufengesperrt). Gedacht für Rezepte, die Skill und Präfix der Anlage schon tragen (die
+ * Gruppen-Übersicht ruft es nur für solche auf).
+ */
+export function refineRecipeExclusion(action: ActionDef, kind: RefineKind): RefineExclusionReason | null {
+  if (refineRecipeMinLevel(action, kind) !== null) return null;
+  if (action.successBase !== undefined) return "success_roll";
+  if (!hasDeterministicOutput(action)) return "random_output";
+  return "input_shape";
+}
+
+/** Zustand eines Rezepts in der Rezeptwahl. */
+export type RefineRecipeStatus = "ok" | "tier_locked" | "excluded";
+
+/** Ein Rezept der Rezeptwahl-Übersicht. */
+export interface RefineRecipeEntry {
+  action: ActionDef;
+  /** `ok` = jetzt wählbar, `tier_locked` = erst ab `minLevel`, `excluded` = nie (s. `exclusion`). */
+  status: RefineRecipeStatus;
+  /** Ausbaustufe, ab der das Rezept läuft (null bei `excluded`). */
+  minLevel: number | null;
+  /** Nur bei `excluded`: warum die Anlage das Rezept nie verarbeitet. */
+  exclusion: RefineExclusionReason | null;
+}
+
+/** Eine Gruppe der Rezeptwahl-Übersicht. */
+export interface RefineRecipeGroup {
+  /** `ActionDef.category` (Anzeigename aus `content.categories`); null = flache Liste/ohne Kategorie. */
+  category: string | null;
+  /** Ab dieser Ausbaustufe ist die Gruppe nutzbar (1 = sofort, Räucherhaus-Erweiterung 3). */
+  minLevel: number;
+  /** Beherrschte Rezepte der Gruppe, nach Rezept-Level (bei Gleichstand Katalog-Reihenfolge). */
+  entries: RefineRecipeEntry[];
+}
+
+/**
+ * claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2: Datenquelle der Rezeptwahl in New Haven.
+ *
+ * Räucherhaus (gruppiert): eine Gruppe je Kategorie, die ein zulässiges Rezept enthält, plus die
+ * Erweiterungs-Kategorien — in `content.categories`-Reihenfolge (heute Fisch & Meeresgetier,
+ * Fleisch & Wildbret, Eintöpfe & Festmahle, Feldfrüchte & Backwaren). Gezeigt werden BEHERRSCHTE
+ * Rezepte (wie bisher); stufengesperrte mit `tier_locked`, in Erweiterungs-Gruppen auch
+ * unzulässige mit `excluded` und Grund. Unzulässige Rezepte der Basis-Gruppen bleiben wie bisher
+ * unsichtbar.
+ *
+ * Schmelzofen (flach): genau eine Gruppe ohne Kategorie mit `availableRefineRecipes` — die Liste
+ * von vor 1.5, unverändert.
+ *
+ * Rein lesend, kein RNG, mutiert nichts.
+ */
+export function refineRecipeGroups(
+  state: GameState,
+  content: ContentDB,
+  buildingId: CampBuildingId,
+): RefineRecipeGroup[] {
+  const kind = refineKindOf(content, buildingId);
+  if (!kind) return [];
+  if (!REFINE_GROUPED[kind]) {
+    const entries = availableRefineRecipes(state, content, buildingId).map(
+      (action): RefineRecipeEntry => ({
+        action,
+        status: "ok",
+        minLevel: refineRecipeMinLevel(action, kind),
+        exclusion: null,
+      }),
+    );
+    return [{ category: null, minLevel: 1, entries }];
+  }
+
+  const level = campBuildingLevel(state, buildingId);
+  const ext = REFINE_EXTENSIONS[kind];
+  const extCategories: readonly string[] = ext?.categories ?? [];
+  const candidates = Object.values(content.actions).filter(
+    (a) => a.skill === REFINE_SKILL[kind] && a.id.startsWith(REFINE_PREFIX[kind]),
+  );
+  // Gruppen-Schlüssel "" = Rezept ohne Kategorie (heute keins; Content-Drift landet hinten).
+  const groupKeys = new Set<string>();
+  for (const a of candidates) if (isRefineRecipe(a, kind)) groupKeys.add(a.category ?? "");
+  for (const c of extCategories) groupKeys.add(c);
+  const order = (content.categories ?? []).map((c) => c.id).filter((id) => groupKeys.has(id));
+  for (const key of groupKeys) if (!order.includes(key)) order.push(key);
+
+  const groups: RefineRecipeGroup[] = [];
+  for (const key of order) {
+    const isExt = extCategories.includes(key);
+    const entries: RefineRecipeEntry[] = [];
+    for (const action of candidates) {
+      if ((action.category ?? "") !== key || !refineRecipeKnown(state, action)) continue;
+      const minLevel = refineRecipeMinLevel(action, kind);
+      if (minLevel === null) {
+        if (isExt) {
+          entries.push({ action, status: "excluded", minLevel: null, exclusion: refineRecipeExclusion(action, kind) });
+        }
+        continue;
+      }
+      entries.push({ action, status: tierAllows(level, minLevel) ? "ok" : "tier_locked", minLevel, exclusion: null });
+    }
+    // Stabile Sortierung nach Rezept-Level (Muster Skill-Seite), Katalog-Reihenfolge bei Gleichstand.
+    entries.sort((a, b) => (a.action.levelRequired ?? 1) - (b.action.levelRequired ?? 1));
+    groups.push({ category: key === "" ? null : key, minLevel: isExt && ext ? ext.minLevel : 1, entries });
+  }
+  return groups;
 }
 
 // ── Rezeptwahl (das EINE Schreib-Verb für `camp.refine`) ────────────────────────────────────────
@@ -263,8 +618,9 @@ export type CampRefineSetReason =
   | "not_a_refinery" // Gebäude existiert nicht oder ist keine Veredelungs-Anlage
   | "not_built" // Anlage steht noch nicht (Stufe 0)
   | "unknown_recipe" // ActionId nicht im Katalog
-  | "ineligible_recipe" // kein 1-Input-Basisrezept dieser Anlage
-  | "recipe_not_known"; // Skill-Level zu niedrig
+  | "ineligible_recipe" // auf keiner Stufe ein Rezept dieser Anlage
+  | "recipe_not_known" // Skill-Level zu niedrig
+  | "tier_locked"; // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: erst ab höherer Ausbaustufe (Räucherhaus III)
 
 /**
  * Setzt (oder löscht, mit `recipeId = null`) das aktive Rezept einer Veredelungs-Anlage. Das EINE
@@ -294,8 +650,12 @@ export function setCampRefineRecipe(
   if (campBuildingLevel(state, buildingId) < 1) return "not_built";
   const action = content.actions[recipeId];
   if (!action) return "unknown_recipe";
-  if (!isRefineRecipe(action, kind)) return "ineligible_recipe";
+  const minLevel = refineRecipeMinLevel(action, kind);
+  if (minLevel === null) return "ineligible_recipe";
   if (!refineRecipeKnown(state, action)) return "recipe_not_known";
+  // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: Stufen-Erweiterung (Räucherhaus III). Zuletzt
+  // geprüft, damit die Reihenfolge der bisherigen Gründe unverändert bleibt.
+  if (!tierAllows(campBuildingLevel(state, buildingId), minLevel)) return "tier_locked";
 
   const prev = camp.refine[buildingId];
   camp.refine[buildingId] = {
@@ -340,9 +700,38 @@ function consumeRefineInput(state: GameState, itemId: ItemId, qty: number): void
  * SAUBER STOPPEN (Material bleibt liegen), nicht ins Überlauf-Postfach spammen. Genau deshalb
  * fasst dieser Pfad `grantLoot` erst an, nachdem hier grünes Licht kam.
  */
-function hasOutputRoom(state: GameState, content: ContentDB, itemId: ItemId): boolean {
-  if (canHold(state.inventory, content, itemId)) return true;
+function hasOutputRoom(state: GameState, content: ContentDB, itemId: ItemId, qty: number): boolean {
+  if (canHoldQty(state, content, itemId, qty)) return true;
+  // Auto-Bank nimmt den Rest vollständig: eine Bank-Zelle fasst beliebig viele Stück einer Art
+  // (addItemOrBank bucht den Inventar-Überlauf dorthin).
   return state.settings.autoBank && canDeposit(state, content, itemId);
+}
+
+/**
+ * claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2: passt der KOMPLETTE Ausstoß eines Durchlaufs
+ * (Festmahle: 2–4 Stück) ins Inventar? `canHold` beantwortet nur „passt mindestens EIN Stück";
+ * bei einem fast vollen Stapel und vollem Inventar wäre der Rest ins Überlauf-Postfach gewandert.
+ * Für 1 Stück exakt der bisherige Pfad (`canHold`), also bit-identisch für alle Basisrezepte.
+ *
+ * Für mehr Stück: Luft in den vorhandenen Stapeln reicht → ja. Sonst braucht es einen NEUEN Stapel
+ * (fasst `MAX_STACK`, weit mehr als jede Rezeptmenge): ohne Stapel mit Luft fragt `canHold` genau
+ * das; mit Stapel mit Luft zählt ein freies Fach (`freeSlots`). Im Zweifel eher Nein (sauberer
+ * Stopp, Material bleibt liegen) als Postfach.
+ */
+function canHoldQty(state: GameState, content: ContentDB, itemId: ItemId, qty: number): boolean {
+  const inv = state.inventory;
+  if (qty <= 1) return canHold(inv, content, itemId);
+  let room = 0;
+  let stackWithRoom = false;
+  for (const s of inv.slots) {
+    if (s !== null && s.itemId === itemId && !s.instance && s.qty < MAX_STACK) {
+      stackWithRoom = true;
+      room += MAX_STACK - s.qty;
+      if (room >= qty) return true;
+    }
+  }
+  if (qty > MAX_STACK) return false;
+  return stackWithRoom ? freeSlots(inv) > 0 : canHold(inv, content, itemId);
 }
 
 /**
@@ -368,13 +757,21 @@ function tickOneRefinery(
   if (!slot) return 0; // kein Rezept gewählt → Anlage ruht
 
   const rate = refineRatePerHour(state, content, kind);
-  const msPerRun = refineMsPerRun(rate);
-  if (!Number.isFinite(msPerRun)) return 0; // Anlage nicht gebaut (Rate 0)
+  if (!Number.isFinite(refineMsPerRun(rate))) return 0; // Anlage nicht gebaut (Rate 0)
 
   const action = content.actions[slot.recipeId];
   // Content-Drift (Rezept entfernt) oder nachträglich unzulässig geworden: Slot ruht still — der
   // Load-Sanitize räumt ihn beim nächsten Speichern weg, hier wird nichts kaputt gemacht.
-  if (!action || !isRefineRecipe(action, kind) || !refineRecipeKnown(state, action)) return 0;
+  // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: dasselbe stille Ruhen, wenn die Ausbaustufe für das
+  // Rezept (noch) nicht reicht (Stufe-III-Rezept auf Stufe I/II). Kein Zeit-Aufladen, kein
+  // Verbrauch; der Slot bleibt erhalten und läuft ab der passenden Stufe von selbst an.
+  if (!action) return 0;
+  const minLevel = refineRecipeMinLevel(action, kind);
+  if (minLevel === null || !refineRecipeKnown(state, action)) return 0;
+  if (!tierAllows(campBuildingLevel(state, buildingId), minLevel)) return 0;
+  // claude:2026-12-05T08:59:57+01:00 — E6: Dauer EINES Durchlaufs je Rezept. Basisrezepte: exakt die
+  // Gebäude-Rate wie vorher (bit-gleich); Erweiterungs-Rezepte an ihre Rezeptdauer gekoppelt.
+  const msPerRun = refineMsPerRun(recipeRateFor(rate, action, minLevel));
 
   const inputs = action.inputs!;
   const out = action.loot[0]!;
@@ -382,10 +779,13 @@ function tickOneRefinery(
   slot.accMs += dtMs;
   let runs = 0;
   while (slot.accMs >= msPerRun) {
-    if (!hasOutputRoom(state, content, out.itemId)) break; // volles Ziel → sauberer Stopp
+    // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: Platz für den GANZEN Ausstoß (Festmahle 2–4 Stück).
+    if (!hasOutputRoom(state, content, out.itemId, out.min)) break; // volles Ziel → sauberer Stopp
     // ALLE deklarierten Inputs müssen reichen (Task #366: Haupt-Erz UND — falls im Rezept — die
-    // Kohle) — reicht auch nur EINER nicht, stoppt der Durchlauf sauber, ohne irgendetwas
-    // anzutasten (kein Teil-Verbrauch der anderen Zutat).
+    // Kohle; seit 1.5 P2 auch alle 2–4 Zutaten eines Festmahls) — reicht auch nur EINER nicht,
+    // stoppt der Durchlauf sauber, ohne irgendetwas anzutasten (kein Teil-Verbrauch der anderen
+    // Zutaten). Exakt, weil jede Ware im Rezept nur einmal vorkommt (Basisform bzw.
+    // `hasExtendedInputShape`).
     if (inputs.some((input) => totalAvailable(state, input.itemId) < input.qty)) break;
     slot.accMs -= msPerRun;
     for (const input of inputs) consumeRefineInput(state, input.itemId, input.qty);
@@ -449,7 +849,10 @@ export function campRefineProgress(
   if (!kind) return 0;
   const slot = state.camp?.refine?.[buildingId];
   if (!slot) return 0;
-  const msPerRun = refineMsPerRun(refineRatePerHour(state, content, kind));
+  // claude:2026-12-05T08:59:57+01:00 — E6: dieselbe rezeptabhängige Durchlauf-Dauer wie der Tick.
+  const rate = refineRatePerHour(state, content, kind);
+  const action = content.actions[slot.recipeId];
+  const msPerRun = refineMsPerRun(action ? recipeRateFor(rate, action, refineRecipeMinLevel(action, kind)) : rate);
   if (!Number.isFinite(msPerRun)) return 0;
   return Math.max(0, Math.min(1, slot.accMs / msPerRun));
 }

@@ -22,6 +22,7 @@ import {
   createPetAbilityRuntime,
   eliteZoneCooldownBand, makeFightQueueEntry, makeDungeonQueueEntry } from "@hearthforge/shared";
 import { nextFloat, nextInt } from "./rng";
+import { beginHardEncounter, hardmodeDropMult } from "./hardmode"; // claude:2026-12-05T09:16:45+01:00 — Hardmode (Update 1.5)
 import { mintInstanceId, intakeInstance } from "./enchant";
 import { createSuffixInstance, rollSuffix, tryCraftSuffix } from "./suffix";
 import { grantLoot, sendLetter } from "./mail";
@@ -477,6 +478,8 @@ export function startEliteCombat(state: GameState, content: ContentDB, zoneId: s
   // die laufende Aktivität still verworfen und ein laufender Kampf blockierte den Knopf ganz.
   // Nur ein bereits laufender Champion-Kampf bleibt gesperrt. Zieht KEIN RNG.
   if (state.combat.eliteVariantId) return false;
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden: solange ein erzwungener Aschesturz aussteht, beginnt kein Kampf (der Tick ruht ohnehin).
+  if (state.prestige?.forced) return false;
   const monster = eliteScaledMonster(content, entry.variantId);
   if (!monster) return false;
   parkRunningActivityAtFront(state, content);
@@ -506,6 +509,8 @@ export function startEliteCombat(state: GameState, content: ContentDB, zoneId: s
     cooldownRemainingMs: state.combat.cooldownRemainingMs,
     lastKill: state.combat.lastKill,
   };
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: Champion = Boss-Begegnung (immer eine Eigenschaft, ab Stufe 150 zwei). Normalmodus: kein RNG-Zug.
+  beginHardEncounter(state, monster, "boss");
   return true;
 }
 
@@ -603,9 +608,12 @@ export function onEliteKilled(state: GameState, content: ContentDB, monster: Mon
     // Drop-Chance-Wurf: IMMER gezogen (s. Funktionsdoku „Sequenz-Stabilitäts-Disziplin"). bloodmoon
     // hebt NUR den Vergleichswert an, gedeckelt auf 1 (Save-Edit-/Content-Robustheit gegen eine
     // absurd hohe `uniqueDropChance` + Bonus).
+    // claude:2026-12-05T09:16:45+01:00 — Hardmode (Konzept § 3 „gilt auch für Elite-Uniques“): ×1,5 auf die Grundchance, wenn sie ≤ 5 % ist, VOR dem
+    // Blutmond-Zuschlag; derselbe Draw. Normalmodus ×1 ⇒ bit-gleich.
+    const baseUniqueChance = variant.uniqueDropChance ?? ELITE_UNIQUE_DROP_CHANCE_DEFAULT;
     const dropChance = Math.min(
       1,
-      (variant.uniqueDropChance ?? ELITE_UNIQUE_DROP_CHANCE_DEFAULT) + bloodmoonUniqueBonus(nowMs),
+      baseUniqueChance * hardmodeDropMult(state, baseUniqueChance) + bloodmoonUniqueBonus(nowMs),
     );
     const dropped = nextFloat(state.eliteRng) <= dropChance;
     if (dropped) {
@@ -636,7 +644,8 @@ export function onEliteKilled(state: GameState, content: ContentDB, monster: Mon
   }
 
   for (const roll of variant.extraLoot ?? []) {
-    if (nextFloat(state.eliteRng) <= roll.chance) {
+    // claude:2026-12-05T09:16:45+01:00 — Hardmode: seltene Zusatzbeute (Grundchance ≤ 5 %) ×1,5, derselbe Draw.
+    if (nextFloat(state.eliteRng) <= roll.chance * hardmodeDropMult(state, roll.chance)) {
       let qty = nextInt(state.eliteRng, roll.min, roll.max);
       let instanceMade = 0;
       const rowSuffixChance = roll.suffixChance ?? 0; // explicit-only, Muster rollParagonChest

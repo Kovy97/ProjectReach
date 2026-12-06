@@ -4,6 +4,7 @@ import {
   PRESTIGE_MASTERED_XP_LEVEL_CAP,
   TALENT_RARE_DROP_MAX_BASE_CHANCE,
   prestigeAshSignXp,
+  prestigeRegularCount,
   prestigeMasteredAchievementId,
 } from "@hearthforge/shared";
 import { levelFromXp } from "./leveling";
@@ -58,7 +59,8 @@ export function prestigeSkillMastered(state: GameState, skillId: SkillId): boole
 export function prestigeSkillXpMult(state: GameState, content: ContentDB, skillId: SkillId, xpBefore: number): number {
   // claude:2026-10-30T18:42:00+01:00 — 1.4.2 „Zeichen der Asche“ (Spec § 2.3, E3): +2 % je bisherigem Aschesturz, höchstens +20 %, ohne Talent und
   // ohne Stufen-Grenze, additiv zu Lehrjahre/Handgedächtnis. Ohne Aufstieg 0 ⇒ alle Aufrufer bleiben bit-identisch.
-  const sign = prestigeAshSignXp(state.prestige?.count ?? 0);
+  // claude:2026-12-05T10:17:08+01:00 — SAVE 105: nur reguläre Stürze (erzwungene vor der Freischaltung zählen nicht).
+  const sign = prestigeAshSignXp(prestigeRegularCount(state));
   if (!state.talents) return sign > 0 ? 1 + sign : 1;
   const early = talentEffect(state, content, "prestigeEarlyXp");
   const mastered = talentEffect(state, content, "prestigeMasteredXp");

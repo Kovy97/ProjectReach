@@ -32,8 +32,8 @@ function withTrail(kills: number) {
 }
 
 describe("SAVE 104: Begleiter-Spur-Nachzahlung", () => {
-  it("SAVE_VERSION ist 104", () => {
-    expect(SAVE_VERSION).toBe(104);
+  it("SAVE_VERSION ist mindestens 104", () => {
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(104); // claude:2026-12-05T09:16:45+01:00 — seit 1.5 v105 (Hardmode), der v104-Vertrag gilt weiter
   });
 
   it("Stand < 104 mit Spur-Talent: fehlende Kampf-Begleiter stehen auf min(halbe Schwelle, Kills)", () => {

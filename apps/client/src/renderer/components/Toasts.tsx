@@ -7,7 +7,7 @@ import { jumpToPage } from "../util/monsterJump";
 import type { GameState } from "@hearthforge/shared";
 import { useEffect, useRef, useState } from "react";
 import { content } from "@hearthforge/content";
-import { actionsUnlockedAtLevel, computeStats, isEliteZoneHuntable, levelFromXp, masteryPoolCapacity, queueBlockReason, slayerTaskPointsPayout } from "@hearthforge/engine";
+import { actionsUnlockedAtLevel, computeStats, hardmodeDropChance, isEliteZoneHuntable, levelFromXp, masteryPoolCapacity, queueBlockReason, slayerTaskPointsPayout } from "@hearthforge/engine";
 import type { AchievementDef, SkillId } from "@hearthforge/shared";
 import { achievementPoints, MASTERY_POOL_CHECKPOINTS, ELITE_UNIQUE_DROP_CHANCE_DEFAULT, RELIC_DUST_ITEM_ID, TAVERN_ENABLED } from "@hearthforge/shared";
 import { useGameControl, useGameState } from "../game/GameContext";
@@ -1113,7 +1113,7 @@ export function Toasts({ activePageId }: { activePageId: string }): JSX.Element 
           // Chef 27.08.2026: „unten rechts im Popup bei rare und mythical drops soll die Droprate
           // dranstehen" — Tabellenchance des gerade bekämpften Monsters, sonst die beste Quelle
           // (Monster-Beute, Elite-Unique). Kein Fund aus einer Drop-Tabelle (Handwerk, Truhe) → keine Zeile.
-          const dropChance = dropChanceFor(itemId);
+          const dropChance = dropChanceFor(itemId, state); // claude:2026-12-06T12:55:23+01:00 — Abschluss-Prüflauf 1.5, 06.12.: State statt __hfDebug (existiert nur im Dev-Build)
           push(
             {
               kind: "rare",
@@ -1546,9 +1546,16 @@ export function Toasts({ activePageId }: { activePageId: string }): JSX.Element 
  * bekämpften Monsters, sonst die beste Quelle über alle Monster und Elite-Uniques. Bewusst der
  * Tabellenwert ohne Segen/Glücks-Modifikatoren, damit die Zahl der im Wiki entspricht.
  */
-function dropChanceFor(itemId: string): number | null {
-  const st = (window as unknown as { __hfDebug?: { state?: GameState } }).__hfDebug?.state;
-  const curId = st?.combat?.monsterId ?? null;
+function dropChanceFor(itemId: string, st: GameState): number | null {
+  const base = dropChanceBase(itemId, st);
+  // claude:2026-12-05T15:25:00+01:00 — Hardmode (1.5): die Notiz zeigt die im aktuellen Modus geltende Chance (Engine `hardmodeDropChance`).
+  // claude:2026-12-06T12:55:23+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Hardmode-Zuschlag auch im Steam-Build (kein __hfDebug mehr)
+  return base !== null ? hardmodeDropChance(st, base) : base;
+}
+
+function dropChanceBase(itemId: string, st: GameState): number | null {
+  // claude:2026-12-06T12:55:23+01:00 — Abschluss-Prüflauf 1.5, 06.12.: State als Parameter
+  const curId = st.combat?.monsterId ?? null;
   const cur = curId ? content.monsters[curId] : undefined;
   const fromCur = cur?.loot?.find((l) => l.itemId === itemId)?.chance;
   if (typeof fromCur === "number" && fromCur > 0) return fromCur;

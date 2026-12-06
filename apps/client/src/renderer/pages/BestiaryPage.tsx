@@ -9,6 +9,8 @@ import { getZoneBackgroundCard } from "../zoneBackgrounds";
 import { useI18n } from "../i18n";
 import { inflictHintFor } from "../util/inflictHint";
 import { monsterHomeDungeon } from "../util/chronicle";
+import { useHardPreview, useIsHardmode } from "../util/useHardPreview"; // claude:2026-12-05T11:05:00+01:00 — Hardmode (1.5)
+import { lootViewKey } from "../util/lootView"; // claude:2026-12-05T08:27:21+01:00 — 1.5 (P3)
 import { DefenseTypeBadge } from "../components/DefenseTypeBadge";
 import { FlipReveal } from "../components/FlipReveal";
 import { LootGroup, monsterLootGroups } from "../components/MonsterLoot";
@@ -16,7 +18,7 @@ import { StatLineImmune } from "../components/StatLine";
 import { renderEffectIcon, statIcon } from "../statIcons";
 import { getUiIcon } from "../uiIcons";
 import { effectiveFxLevel } from "../util/fxLevel";
-import { formatMmSs, formatNum } from "../util/format";
+import { formatMmSs, formatNum, formatStat } from "../util/format";
 import "../styles/bestiary.css";
 
 /**
@@ -181,6 +183,7 @@ export function BestiaryPage({ onNavigate }: { onNavigate?: (id: string) => void
     .slice()
     .sort((a, b) => a.level - b.level);
 
+  const hardMode = useIsHardmode(); // claude:2026-12-05T11:05:00+01:00 — Hardmode (1.5): Hinweis unter dem Titel
   const defeatedCount = monsters.filter((m) => monsterKills(state, m.id) > 0).length;
 
   // Sammel-Fortschritt (Item-Wiki-Fundament SAVE 58): Item-Entdeckung ist GLOBAL
@@ -215,6 +218,7 @@ export function BestiaryPage({ onNavigate }: { onNavigate?: (id: string) => void
           <div>
             <h1 className="bjw-head-title">{t("bestiary.journeyTitle")}</h1>
             <div className="bjw-head-subtitle">{t("bestiary.journeySubtitle")}</div>
+            {hardMode && <div className="bjw-head-subtitle hard-hint">{t("hardmode.hint.bestiary")}</div>}
           </div>
           <div className="bjw-seals">
             <div className="bjw-seal">
@@ -343,10 +347,8 @@ export function BestiaryPage({ onNavigate }: { onNavigate?: (id: string) => void
               // ist winzig (meist 1-5 Einträge); die Summe ändert sich GENAU dann, wenn
               // irgendein Drop dieses Monsters neu entdeckt wurde (auch über eine andere Quelle
               // als diesen Kampf), unabhängig von `kills`.
-              const lootDiscoveredCount = m.loot.reduce(
-                (n, roll) => n + (isItemDiscovered(state, roll.itemId) ? 1 : 0),
-                0,
-              );
+              // claude:2026-12-05T08:27:14+01:00 — 1.5 (P3): zusätzlich je Drop „benutzbar“ (Anforderungen vs. aktuelle Stufen), damit die memoisierte Karte bei einem Stufenaufstieg neu zeichnet.
+              const lootKey = lootViewKey(state, m.loot);
               return (
                 <BestiaryMonsterCard
                   key={m.id}
@@ -358,7 +360,7 @@ export function BestiaryPage({ onNavigate }: { onNavigate?: (id: string) => void
                   known={known}
                   flipping={flippingMonsters.has(m.id)}
                   flippingItems={flippingItems}
-                  lootDiscoveredCount={lootDiscoveredCount}
+                  lootKey={lootKey}
                   reqItem={reqItem}
                   reqMet={reqMet}
                   zoneLocked={zoneLocked}
@@ -440,7 +442,7 @@ interface BestiaryMonsterCardProps {
   m: MonsterDef;
   /** Live-State-Objekt (dieselbe Referenz wie `useGameState()` — Engine mutiert in-place), nur
    *  noch für die Beute-Detailauflösung (isItemDiscovered je Drop) gebraucht — der eigentliche
-   *  Re-Render-Trigger dafür ist `lootDiscoveredCount` (s.u.), nicht `state` selbst. */
+   *  Re-Render-Trigger dafür ist `lootKey` (s.u.), nicht `state` selbst. */
   state: GameState;
   t: (key: string) => string;
   tr: (value: LocalizedString) => string;
@@ -450,7 +452,7 @@ interface BestiaryMonsterCardProps {
   /** Änderungshäufigkeit sehr niedrig (nur bei einem frischen Erstfund gesetzt) — als Objekt-Prop
    *  unproblematisch für memo(). */
   flippingItems: Set<string>;
-  lootDiscoveredCount: number;
+  lootKey: string; // claude:2026-12-05T08:27:14+01:00 — 1.5 (P3): Gefunden- und Tragbar-Ziffern je Drop (util/lootView.ts `lootViewKey`) statt nur der Fund-Summe
   reqItem: ItemDef | undefined;
   reqMet: boolean;
   zoneLocked: boolean;
@@ -466,13 +468,13 @@ interface BestiaryMonsterCardProps {
 /**
  * Eine Monster-Karte des Bestiariums (Perf-Welle 2026-07-22, weiterhin gültig nach dem Glowup
  * 26.08.2026). `memo()` + primitive Props (kills/known/reqMet/zoneLocked/dungeonUnlocked/
- * lootDiscoveredCount/…) lassen memo()s flachen Props-Vergleich echte Änderungen erkennen (state
+ * lootKey/…) lassen memo()s flachen Props-Vergleich echte Änderungen erkennen (state
  * selbst ist eine über die Sitzung stabile, intern mutierte Objekt-Referenz und daher ALLEIN kein
  * tauglicher Vergleichswert, s. ActionCardProps-Kommentar in SkillPage.tsx für dasselbe Muster) —
  * nur Zeilen mit echter Änderung rendern/diffen neu, auch bei vielen Karten je Zone.
  */
 const BestiaryMonsterCard = memo(function BestiaryMonsterCard({
-  m,
+  m: mBase,
   state,
   t,
   tr,
@@ -490,11 +492,22 @@ const BestiaryMonsterCard = memo(function BestiaryMonsterCard({
   fight,
   showFightButton,
 }: BestiaryMonsterCardProps): JSX.Element {
+  const m = useHardPreview(mBase, owningDungeon?.raidOnly === true); // claude:2026-12-05T11:05:00+01:00 — Hardmode (1.5): Werte der Hardmode-Instanz (Normalmodus: unverändert)
   const art = known ? getMonsterSrc(m.id) : null;
   const lootGroups = monsterLootGroups(m.id);
   // Chef 26.08.2026: „Im Bestiarium sollten die Monsterkarten ihren Zonen-Background haben." →
   // Zonen-Kulisse (Card-Variante) hinter dem Porträt; Dungeon-Monster nehmen die Zone ihres Dungeons.
   const zoneArt = getZoneBackgroundCard(m.zone ?? owningDungeon?.zone);
+  // claude:2026-12-05T08:27:21+01:00 — 1.5 (P3, E4): die Beutetabelle steht auch bei noch nie besiegten Gegnern vollständig da (Chance, Menge, Anforderungen);
+  // Name, Werte und Kampf bleiben bis zum ersten Sieg verborgen. Die Fund-Markierung je Item ist reiner Sammelfortschritt.
+  const lootBlock =
+    lootGroups.equipment.length > 0 || lootGroups.material.length > 0 || lootGroups.other.length > 0 ? (
+      <div className="bjw-loot">
+        <LootGroup titleKey="item.type.equipment" rolls={lootGroups.equipment} state={state} t={t} tr={tr} flippingItems={flippingItems} />
+        <LootGroup titleKey="shop.cat.materials" rolls={lootGroups.material} state={state} t={t} tr={tr} flippingItems={flippingItems} />
+        <LootGroup titleKey="nav.section.other" rolls={lootGroups.other} state={state} t={t} tr={tr} flippingItems={flippingItems} />
+      </div>
+    ) : null;
   return (
     <div className={`bjw-card${known ? "" : " unknown"}`}>
       <div className="bjw-art" style={zoneArt ? { backgroundImage: `url("${zoneArt}")` } : undefined}>
@@ -589,23 +602,23 @@ const BestiaryMonsterCard = memo(function BestiaryMonsterCard({
             <div className="bjw-stat-table">
               <div className="bjw-stat-row">
                 <span className="bjw-stat-label">{statIcon("hp")} {t("combat.hp")}</span>
-                <span className="bjw-stat-val">{formatNum(m.maxHp)}</span>
+                <span className="bjw-stat-val">{formatStat(m.maxHp)}</span> {/* claude:2026-12-06T12:55:49+01:00 — Abschluss-Prüflauf 1.5, 06.12.: gerundet wie die Kampfkarte (Hardmode-Werte waren krumm) */}
               </div>
               <div className="bjw-stat-row">
                 <span className="bjw-stat-label">{statIcon("atk")} {t("combat.dmg")}</span>
-                <span className="bjw-stat-val">{formatNum(m.damage)}</span>
+                <span className="bjw-stat-val">{formatStat(m.damage)}</span>
               </div>
               <div className="bjw-stat-row">
                 <span className="bjw-stat-label">{statIcon("def")} {t("stat.defense")}</span>
-                <span className="bjw-stat-val">{formatNum(m.defense)}</span>
+                <span className="bjw-stat-val">{formatStat(m.defense)}</span>
               </div>
               <div className="bjw-stat-row">
                 <span className="bjw-stat-label">{statIcon("acc")} {t("stat.accuracy")}</span>
-                <span className="bjw-stat-val">{formatNum(m.accuracy)}</span>
+                <span className="bjw-stat-val">{formatStat(m.accuracy)}</span>
               </div>
               <div className="bjw-stat-row">
                 <span className="bjw-stat-label">{statIcon("eva")} {t("stat.evasion")}</span>
-                <span className="bjw-stat-val">{formatNum(m.evasion)}</span>
+                <span className="bjw-stat-val">{formatStat(m.evasion)}</span>
               </div>
               <div className="bjw-stat-row">
                 <span className="bjw-stat-label">{statIcon("spd")} {t("stat.speed")}</span>
@@ -647,17 +660,7 @@ const BestiaryMonsterCard = memo(function BestiaryMonsterCard({
               </div>
             )}
 
-            {/* Chef-Glowup 26.08.2026 ("Loot zu ungeordnet"): eine sortierte Liste je Gruppe
-                (Ausrüstung/Uniques → Materialien → Sonstiges, s. groupLootRolls in components/MonsterLoot.tsx)
-                statt eines ungeordneten Icon-Rasters — Vorbild ist die Dungeon-Karte
-                (CombatPage.tsx `DungeonLootPreview`). */}
-            {(lootGroups.equipment.length > 0 || lootGroups.material.length > 0 || lootGroups.other.length > 0) && (
-              <div className="bjw-loot">
-                <LootGroup titleKey="item.type.equipment" rolls={lootGroups.equipment} state={state} t={t} tr={tr} flippingItems={flippingItems} />
-                <LootGroup titleKey="shop.cat.materials" rolls={lootGroups.material} state={state} t={t} tr={tr} flippingItems={flippingItems} />
-                <LootGroup titleKey="nav.section.other" rolls={lootGroups.other} state={state} t={t} tr={tr} flippingItems={flippingItems} />
-              </div>
-            )}
+            {lootBlock}
 
             {showFightButton && (
               <button
@@ -681,7 +684,10 @@ const BestiaryMonsterCard = memo(function BestiaryMonsterCard({
             )}
           </>
         ) : (
-          <div className="bjw-unknown-hint bestiary-unknown-hint">{t("bestiary.undiscovered")}</div>
+          <>
+            <div className="bjw-unknown-hint bestiary-unknown-hint">{t("bestiary.undiscovered")}</div>
+            {lootBlock}
+          </>
         )}
       </div>
     </div>

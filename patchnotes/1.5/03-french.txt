@@ -1,0 +1,66 @@
+=== TITEL ===
+Grim Reach 1.5 - Lié aux Cendres
+
+=== TEXT (BBCode) ===
+[p]Chasseurs,[/p][p]la 1.5 apporte la fonctionnalité que beaucoup d'entre vous ont réclamée sous une forme ou une autre : un vrai défi. Le Mode Difficile rend chaque ennemi plus coriace, lui donne des traits dangereux et te récompense avec un meilleur butin, et avec Lié aux Cendres, chaque mort compte. Nous avons aussi revu la façon dont les compagnons infligent leurs dégâts, rééquilibré la fin de jeu en conséquence et traité une longue liste de vos signalements.[/p][hr][/hr][p]
+[/p][h1]Mode Difficile[/h1][p]
+[/p][list][*][p][b]Choisis ta voie.[/b] À la création d'un personnage et après chaque Chute des Cendres, tu choisis désormais le mode de ton prochain parcours : [b]Normal[/b] ou [b]Mode Difficile[/b]. Tu peux en changer à chaque Chute des Cendres. Les personnages existants continuent en mode Normal, et rien ne change pour eux.
+[/p][/*][*][p][b]Des ennemis plus forts.[/b] En Mode Difficile, les ennemis ont 60 % de vie en plus, infligent 35 % de dégâts en plus et touchent 15 % mieux. Cela vaut partout : zones, élites, tâches de Slayer, donjons, raids et Tour Paragon. Les raids montent plus doucement, avec 40 % de vie et 25 % de dégâts en plus.
+[/p][/*][*][p][b]Traits des ennemis.[/b] Environ 35 % des ennemis ordinaires portent un trait, et les élites, les boss de donjon et les boss de raid en ont toujours un. Il existe 11 traits : [b]Vampirique, Régénérant, Blindé, Véloce, Frénétique, Écrasant, Embrasé, Venimeux, Glacial, Voilé[/b] et [b]Inflexible[/b]. Survole un trait en combat pour voir exactement ce qu'il fait. Les traits sont combinés de sorte qu'aucun ennemi ne devienne imbattable.
+[/p][/*][*][p][b]De meilleures récompenses.[/b] Les butins rares dont la chance de base est de 5 % ou moins tombent 50 % plus souvent. Les listes de butin affichent la chance augmentée en orange. Une Chute des Cendres à la fin d'un parcours en Mode Difficile rapporte 25 % de cicatrices en plus. L'XP et l'or ne changent pas.
+[/p][/*][*][p][b]Lié aux Cendres (optionnel).[/b] Envie de mettre encore plus en jeu ? Coche [b]Lié aux Cendres[/b] en choisissant ton mode, en Normal comme en Mode Difficile. Chaque mort met alors fin à ton parcours et force une Chute des Cendres avec ta progression actuelle, puis tu choisis le mode de ton prochain parcours. Tu ne perds rien de plus que ce qu'une Chute des Cendres prend normalement. Tant que les conditions de l'Autel des Éclats ne sont pas remplies, une Chute des Cendres forcée et précoce ne rapporte des cicatrices que pour ta vraie progression, sans le montant de base ni les cicatrices d'or. Mourir exprès ne rapporte donc rien. Le jeu te prévient avant les étapes risquées comme les raids, la Tour Paragon et la montée automatique dans la tour. Lié aux Cendres s'adresse aux joueurs expérimentés, et la case est décochée à chaque choix, pour que tu décides à nouveau chaque fois.
+[/p][/*][*][p]Ton mode actuel est affiché sur la fiche de personnage et dans la barre du haut, et l'historique de tes Chutes des Cendres retient le mode de chaque parcours. En Mode Difficile, les cartes de donjon te rappellent que les ennemis sont bien plus forts que le niveau recommandé.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Compagnons revus[/h1][p]
+Les compagnons devaient te soutenir, pas te porter. Leurs capacités infligeaient une part de la vie de l'ennemi, ce qui leur permettait de faire bien plus de dégâts que toi dans les longs combats, en raid et dans la Tour Paragon. Cela change maintenant.
+[/p][list][*][p][b]Les dégâts des compagnons grandissent désormais avec les tiens.[/b] Chaque capacité offensive inflige un multiple de ton coup moyen. Un meilleur équipement rend aussi ton compagnon plus fort. En moyenne, un compagnon apporte maintenant environ un cinquième de tes dégâts totaux.
+[/p][/*][*][p][b]Chaque capacité a son propre caractère.[/b] L'armure ennemie réduit désormais les coups des compagnons, sauf pour les capacités perforantes, qui l'ignorent. Les capacités critiques frappent avec ton propre coup critique. Le texte de la capacité affiche les dégâts actuels selon tes statistiques, et le journal de combat affiche les dégâts infligés par chaque capacité.
+[/p][/*][*][p][b]Des interactions plus justes.[/b] Le poison des compagnons a ses propres cumuls et n'alimente plus les effets de peste de ton équipement. Les bonus de dégâts que tu portes déjà ne comptent plus deux fois sur les dégâts sur la durée des compagnons. Charnier te soigne toujours du même montant qu'avant.
+[/p][/*][*][p][b]Redistribution gratuite.[/b] Chaque personnage existant reçoit une redistribution gratuite pour le [b]Livre des Cicatrices[/b] et une pour le [b]Livre du Slayer[/b]. Chaque point te revient et tu le répartis à nouveau, ou tu gardes tes rangs. Un message à l'Autel des Éclats explique le changement.
+[/p][/*][/list][p]
+[/p][h2]Ce que cela change pour la fin de jeu[/h2][p]
+[/p][list][*][p][b]Tour Paragon :[/b] les compagnons ne portent plus les ascensions jusqu'à des centaines d'étages. Les builds solides atteignent désormais à peu près les étages 30 à 40. Si tu étais monté bien plus haut, nous savons que ça fait mal. Ces étages venaient de compagnons bien plus forts que prévu, alors les récompenses de la tour descendent désormais là où l'ascension s'arrête :
+[/p][/*][*][p][b]Cicatrices de la tour :[/b] 1 cicatrice tous les 4 étages au lieu de tous les 10, les 10 cicatrices complètes arrivent donc dès l'étage 40.
+[/p][/*][*][p][b]Coffres de la tour :[/b] les paliers de coffre des étages 50 et 100 commencent désormais aux étages 40 et 50, avec le même butin.
+[/p][/*][*][p][b]Succès :[/b] les succès des étages 50 et 100 demandent désormais les étages [b]35[/b] et [b]40[/b]. Les succès déjà débloqués le restent.
+[/p][/*][*][p][b]Record et étage sauvegardé :[/b] ton record de la tour reste. Si ton étage sauvegardé est au-dessus de 40, il passe à l'étage 30, pour que tu ne fonces pas droit dans un combat impossible à gagner. Si tu étais monté au-delà de l'étage 40, un message t'explique tout la première fois que tu entres dans la tour après la mise à jour.
+[/p][/*][*][p][b]Raids :[/b] Gobkha'raz en Mythique inflige moins de dégâts, si bien que les trois styles de combat peuvent terminer le raid dans le temps prévu sans dépendre d'un compagnon de dégâts.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Amortissement des impacts pour la mêlée et la distance[/h1][p]
+En fin de jeu, les mages survivaient à des combats que les builds de dégâts en mêlée et à distance ne tenaient pas, parce que leur barrière absorbait les plus gros coups. Plutôt que d'affaiblir les mages, la mêlée et la distance reçoivent maintenant leur propre protection.
+[/p][list][*][p][b]Amortissement des impacts :[/b] les plaques et le cuir amortissent désormais les coups lourds. La part d'un coup ennemi qui dépasse 10 % de ta vie maximale est réduite de 16 % pour chaque pièce de plaques et de 14 % pour chaque pièce de cuir que tu portes à la tête, au torse, aux jambes, aux mains et aux pieds, jusqu'à 80 %.
+[/p][/*][*][p]Il ne s'applique pas avec une arme magique ni avec un bouclier en main secondaire, puisque les boucliers bloquent déjà. Rien ne change pour les mages.
+[/p][/*][*][p]Les builds de dégâts en mêlée et à distance survivent désormais aux donjons les plus durs, aux élites, aux boss du monde, aux étages supérieurs de la Tour du Slayer et au raid en Mythique, et chaque style de combat peut terminer le raid en Héroïque en Mode Difficile. Tu trouves ton Amortissement des impacts dans tes statistiques de combat et dans les infobulles des armures.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Régénération renforcée[/h1][p]
+Les effets de régénération soignaient moins sur toute leur durée qu'un seul poisson. Désormais, ils comptent :
+[/p][list][*][p][b]Tonique de feuille de braise[/b] 0,2 → 0,5 PV par seconde, [b]Tonique de racine de braise[/b] 0,3 → 1, [b]Tonique d'écorce de fer[/b] 0,1 → 0,6 (son bonus de vie maximale reste), [b]Élixir de panacée[/b] 0,2 → 3.
+[/p][/*][*][p][b]Risotto de chapeau-étoilé[/b] 1 → 2 PV par seconde, [b]Décoction de suture sanguine[/b] 6 → 14.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]D'après vos signalements[/h1][p]
+[/p][list][*][p][b]Infobulles des effets de statut.[/b] Survole une brûlure, un poison, un givre ou un autre effet sur un ennemi pour voir ses dégâts par seconde, le total sur le temps restant, les cumuls et la durée.
+[/p][/*][*][p][b]Le Fumoir niveau III cuisine tout.[/b] Au niveau III, le Fumoir traite désormais les quatre groupes de cuisine, y compris Ragoûts et festins et Récoltes et pâtisserie : 50 recettes au lieu de 31. Les plats élaborés prennent plus de temps, donc le Fumoir en réalise moins de cycles par heure. Survole la production pour voir le rythme.
+[/p][/*][*][p][b]Voir le butin avant de farmer.[/b] Le bestiaire, les aperçus de donjon et les cartes de compétence listent ce qui peut tomber, avec les chances. Le vert signifie que tu peux utiliser l'objet maintenant, le rouge que ton niveau est encore trop bas, et les objets que tu n'as jamais trouvés sont signalés.
+[/p][/*][*][p][b]Les cartes de compétence comptent ton entrepôt.[/b] Le nombre en haut à gauche additionne désormais ton inventaire, ta banque et ton entrepôt. Survole-le pour voir le détail.
+[/p][/*][*][p][b]L'Autel des Éclats dès le début.[/b] L'Autel des Éclats est visible dès le départ et indique toujours combien de cicatrices une Chute des Cendres te rapporterait maintenant, même avant d'être débloqué.
+[/p][/*][*][p][b]La fenêtre se souvient de sa place.[/b] En mode fenêtré, le jeu se rouvre sur le même moniteur, à la même taille et à la même position, et la fenêtre est agrandie si tu l'avais laissée ainsi. Si ce moniteur n'est plus là, le jeu s'ouvre comme avant sur ton écran principal.
+[/p][/*][*][p][b]Les haches comme outils.[/b] Les haches exigeaient l'Attaque même quand elles servaient au bûcheronnage. Le même niveau en Bûcheronnage suffit maintenant pour en utiliser une comme outil. Pour combattre avec, il te faut toujours l'Attaque.
+[/p][/*][*][p][b]Conseil pour la piste de compagnon.[/b] Quand la piste est pleine mais que tu combats dans un autre style que celui dont le compagnon a besoin, la page des compagnons te dit maintenant de changer de style.
+[/p][/*][*][p][b]Textes manquants.[/b] Une nouvelle vérification automatique repère, avant la sortie d'une mise à jour, les textes qui s'afficheraient sous forme de clés brutes, comme ce fut le cas pour la Caisse d'atelier.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Correctifs[/h1][p]
+[/p][list][*][p]La fenêtre du champion se place désormais par défaut en bas à droite et reste repliée pendant les combats, pour ne plus masquer « Terminer le combat » ni d'autres boutons.
+[/p][/*][*][p]Le journal de combat affiche désormais plusieurs lignes en 1366x768 au lieu de se réduire à une bande vide.
+[/p][/*][*][p]Sur les cartes de monstres, l'étiquette des ennemis que tu surpasses nettement indique désormais « Facile ».
+[/p][/*][*][p]Ouvrir une zone affiche désormais le haut de la zone, et non plus le milieu de sa liste d'ennemis.
+[/p][/*][*][p]« Contient la cible de la tâche » et le badge « Élite » ne se chevauchent plus sur les cartes de zone.
+[/p][/*][*][p]Le Fumoir n'indique plus que tous les ingrédients sont disponibles pour des recettes dont tu n'as aucune réserve.
+[/p][/*][*][p]De nombreuses petites corrections de mise en page en 1366x768, de formats de nombres et de textes dans toutes les langues.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[b]Merci pour chaque signalement. Continuez comme ça ![/b][/p]

@@ -351,7 +351,8 @@
   background: linear-gradient(rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.62)),
     url("../assets/bg_black.webp") repeat;
   color: var(--gold, #e8c46a);
-  pointer-events: none;
+  pointer-events: auto; /* claude:2026-12-05T08:30:50+01:00 — 1.5 P1c: der Zähler trägt jetzt einen Hover-Tooltip (Aufschlüsselung Inventar/Bank/Lager) */
+  cursor: help;
 }
 .skillcard-invcount-icon {
   width: 18px;
@@ -474,6 +475,10 @@
   cursor: default;
   opacity: 0.72;
   letter-spacing: 1px;
+}
+/* claude:2026-12-05T08:43:08+01:00 — 1.5 (P3/E4): ungefundene Sammel-Beute lesbar, nur gedämpft. */
+.skillcard-drop.is-unfound {
+  opacity: 0.68;
 }
 /* Task #248: schwarze Item-Silhouette statt „???"-Text (Größe via .item-chip-img, s.
    components.css — dieselbe Größe wie der entdeckte ItemChip-Icon). */

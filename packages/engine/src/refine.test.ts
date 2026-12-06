@@ -15,6 +15,7 @@ import {
   refineKindOf,
   refineMsPerRun,
   refineRatePerHour,
+  refineRecipeMinLevel,
   refineryLevel,
   setCampRefineRecipe,
   tickCampRefine,
@@ -106,13 +107,24 @@ describe("Veredelung — Rezept-Eligibility (balance.md §4.1/§4.2)", () => {
         expect(action.loot[0]!.chance, action.id).toBeGreaterThanOrEqual(1);
         expect(action.loot[0]!.min, action.id).toBe(action.loot[0]!.max);
         expect(action.successBase, action.id).toBeUndefined();
-        // Task #366: entweder 1 Input, ODER exakt 2 mit Kohle als einem der beiden (nie 2× Kohle,
-        // nie 2 Nicht-Kohle-Zutaten — das würde eine aktive Legierung wie smelt_bronze zulassen).
         expect(action.inputs!.length, action.id).toBeGreaterThanOrEqual(1);
-        expect(action.inputs!.length, action.id).toBeLessThanOrEqual(2);
-        if (action.inputs!.length === 2) {
-          const coalEntries = action.inputs!.filter((i) => i.itemId === "coal");
-          expect(coalEntries.length, action.id).toBe(1);
+        // claude:2026-12-05T08:30:46+01:00 — 1.5 P2: Basisrezepte (ab Stufe I) behalten die Form
+        // von Task #366; Mehr-Zutaten-Rezepte gibt es NUR über die Räucherhaus-Erweiterung (Stufe III,
+        // Eintöpfe & Festmahle / Feldfrüchte & Backwaren) und nie mit doppelter Ware.
+        if (refineRecipeMinLevel(action, kind) === 1) {
+          // Task #366: entweder 1 Input, ODER exakt 2 mit Kohle als einem der beiden (nie 2× Kohle,
+          // nie 2 Nicht-Kohle-Zutaten — das würde eine aktive Legierung wie smelt_bronze zulassen).
+          expect(action.inputs!.length, action.id).toBeLessThanOrEqual(2);
+          if (action.inputs!.length === 2) {
+            const coalEntries = action.inputs!.filter((i) => i.itemId === "coal");
+            expect(coalEntries.length, action.id).toBe(1);
+          }
+        } else {
+          expect(kind, action.id).toBe("smokeRate");
+          expect(refineRecipeMinLevel(action, kind), action.id).toBe(3);
+          expect(["cook_feasts", "cook_crops"], action.id).toContain(action.category);
+          const ids = action.inputs!.map((i) => i.itemId);
+          expect(new Set(ids).size, action.id).toBe(ids.length);
         }
         checked++;
       }

@@ -92,7 +92,7 @@ describe("auto-potion", () => {
   });
 
   it("Chugging-Fix (#259): trinkt einen HoT-Draught NICHT nach, solange sein hpRegenPerSec-Buff aktiv ist", () => {
-    // bloodmend_draught (#244): winzige Sofort-Heilung (3) + dominanter HoT-Buff (hpRegenPerSec 6, 4 s).
+    // bloodmend_draught (#244): winzige Sofort-Heilung (3) + dominanter HoT-Buff (hpRegenPerSec 14 seit 1.5, 4 s). // claude:2026-12-05T11:21:52+01:00
     // Ohne den Guard bliebe die HP nach dem Schluck unter der Schwelle und jeder Cooldown-Ablauf würde
     // sofort den nächsten Trank verbrennen (Buff-Refresh statt Nutzen) → Chugging.
     const { s, maxHp } = combatSetup("bloodmend_draught", 5);
@@ -150,7 +150,7 @@ describe("auto-potion", () => {
     // red-team #302 L1-Rollback (2026-07-09): emberroot_tonic hpRegenPerSec zurück auf 0.3 (war ein
     // Tooltip-Rundungs-Workaround, s. balance-redteam-2026-07-09.md §L1) — Math.round(0.3)=0 erzeugt in
     // tickCombatRegen NIE eine Log-Zeile, das ist jetzt der falsche Fixture für diesen Test.
-    // bloodmend_draught (unverändert, Task #244, hpRegenPerSec 6) ist NOCH schlechter geeignet: bei der
+    // bloodmend_draught (Task #244, seit 1.5 hpRegenPerSec 14) ist NOCH schlechter geeignet: bei der
     // winzigen maxHp (11) eines frischen L1-Charakters füllt es den HP-Pool bereits binnen ~0.9 s (9
     // Ticks) komplett — VOR dem ersten Throttle-Checkpoint (totalTicks%10==0, alle 1000 ms) — danach
     // ist „hp > hpBefore" für den Rest der 3 s dauerhaft falsch (schon voll), NIE-Log trotz aktivem HoT.

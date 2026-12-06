@@ -24,6 +24,7 @@ import { raidCardArt } from "../raidArt";
 import { QuantityPicker } from "./QuantityPicker";
 import { openQueueAmountModal } from "./QueueAmountModal";
 import { ConfirmModal, type ConfirmRequest } from "./ConfirmModal";
+import { AshboundWarningLine, useAshboundGuard } from "./AshboundWarning";
 import { formatNum, formatMmSs } from "../util/format";
 import "../styles/raid.css";
 
@@ -39,6 +40,7 @@ export function RaidSection(): JSX.Element | null {
   const [msg, setMsg] = useState<string | null>(null);
   const [useWrit, setUseWrit] = useState(false); // claude:2026-10-30T23:10:00+01:00 — Gebührenschein für diesen Start einsetzen (1.4.2 L4)
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const { guard, modal: ashboundModal } = useAshboundGuard(); // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): Warnung bei Aschegebunden (vor dem ersten frühen Return)
   if (!def) return null;
 
   const rs = raidStateOf(state);
@@ -95,14 +97,14 @@ export function RaidSection(): JSX.Element | null {
     : diff === "heroic" ? t("raid.deathRule.heroic").replace("{gold}", formatNum(def.heroicRestartCost))
     : t("raid.deathRule.mythic").replace("{pct}", String(Math.round((1 - def.mythicRefundPct) * 100)));
 
-  const onStart = (): void => {
+  const onStart = (): void => guard("raid", () => {
     const r = startRaid(state, content, def.id, diff, Date.now(), { useFeeWrit: writOn }); // claude:2026-10-30T23:10:00+01:00
     setMsg(r === "ok" ? null : startReasonText(r));
-  };
-  const onQueue = (qty: number | null): void => {
+  });
+  const onQueue = (qty: number | null): void => guard("raid", () => {
     enqueueRaid(state, content, def.id, diff, qty);
     setMsg(null);
-  };
+  });
 
   return (
     <>
@@ -118,6 +120,7 @@ export function RaidSection(): JSX.Element | null {
             <div className="raid-name">{tr(def.name)}</div>
             <p className="raid-intro">{t("raid.intro")}</p>
             {rs.clears.normal === 0 && <p className="raid-invite muted">{t("raid.invite")}</p>}
+            <AshboundWarningLine kind="raid" />
           </div>
         </div>
 
@@ -264,6 +267,7 @@ export function RaidSection(): JSX.Element | null {
         </div>
       </div>
       <ConfirmModal request={confirm} onClose={() => setConfirm(null)} />
+      {ashboundModal}
     </>
   );
 }

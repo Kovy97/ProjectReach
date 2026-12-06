@@ -1,16 +1,22 @@
 import { createRng as createRngW3, deriveEventRngSeed } from "@hearthforge/engine"; // claude:2026-10-25T00:30:00+02:00
 import { defaultRaidState, defaultSkillEventState, defaultWorkOrderState } from "@hearthforge/shared";
+import { prestigeRegularCount } from "@hearthforge/shared"; // claude:2026-12-05T10:17:08+01:00 — v105-Block
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { content } from "@hearthforge/content";
 import type { GameState } from "@hearthforge/shared";
 import { FARM_PLOT_SLOTS, HUNT_TRAP_SLOTS_TOTAL, TOOL_SLOTS, SAVE_VERSION, defaultHuntTraps, defaultPrestigeState, defaultTavernState, eliteZoneCooldownBand, emptyEquipKit } from "@hearthforge/shared";
-import { computeStats, storagePredicate } from "@hearthforge/engine";
+import { ascend, computeStats, prestigeUnlock, storagePredicate } from "@hearthforge/engine"; // claude:2026-12-05T09:31:10+01:00 — ascend/prestigeUnlock: v105-Block
+import { redeemRespecVoucher, respecVoucherCheck, respecVouchersPending, xpForLevel } from "@hearthforge/engine"; // claude:2026-12-05T10:49:22+01:00 — v106-Block
+import { acknowledgeTowerReworkNotice, towerReworkNoticePending } from "@hearthforge/engine"; // claude:2026-12-06T11:27:59+01:00 — v107-Block
 import { erwarteSave99Flaechen } from "./save99-test-helper"; // claude:2026-10-30T19:01:00+01:00 — SAVE 99
 import { erwarteSave100Flaechen } from "./save100-test-helper"; // claude:2026-10-30T22:28:00+01:00 — SAVE 100
 import { erwarteSave101Flaechen } from "./save101-test-helper"; // claude:2026-10-31T11:46:28+01:00 — SAVE 101
 import { erwarteSave103Flaechen } from "./save103-test-helper"; // claude:2026-10-31T16:08:21+01:00 — SAVE 103
+import { erwarteSave106Flaechen } from "./save106-test-helper"; // claude:2026-12-05T10:49:22+01:00 — SAVE 106
+import { erwarteSave107Flaechen } from "./save107-test-helper"; // claude:2026-12-06T11:27:59+01:00 — SAVE 107
+import { erwarteSave105Flaechen } from "./save105-test-helper"; // claude:2026-12-05T09:31:10+01:00 — SAVE 105
 import { deserialize, serialize } from "./index";
 
 /**
@@ -195,6 +201,11 @@ function ohneWerkzeuge<T extends object>(equipment: T): T {
  * `enqueueAction` geplant und in Platz 2 „Nachtschicht ✦“ gelegt (crypt_depths 3 Läufe, gobkharaz normal 2 Läufe, smelt_bronze 50),
  * Warteschlange wieder geleert → serialize beim v102-savedAt, Fixpunkt geprüft. Gegenüber dem v102-Fixture ändern sich nur `version` und das
  * neue Feld. Generator war ein Einmal-Test, danach gelöscht. Detailprüfungen (Migration, Sanitizing, Round-Trip) in save103-queue-templates.test.ts.
+ *
+ * claude:2026-12-06T11:27:59+01:00 — SAVE 104 bis 107 stehen als Kommentar direkt über ihrem eigenen describe-Block am Dateiende (v104 Begleiter-Spur, v105 Hardmode/
+ * Aschegebunden, v106 Neuverteilungs-Gutscheine, v107 Turm-Startpunkt entschärft + Turm-Hinweis, 1.5 Spieler-Test, Chef 06.12.2026).
+ * `v107-synthetic-1.5.json` ist SYNTHETISCH über die REALE KETTE aus dem v106-Fixture (Rohstand mit Turm-Startpunkt 121 / Rekord 140, Laden,
+ * Speichern); Detailprüfungen (Migration, Turmkampf über dem Limit, Sanitizing) in save107-tower-rework.test.ts.
  */
 const VAULT_DIR = join(__dirname, "..", "fixtures", "save-compat");
 
@@ -504,6 +515,8 @@ describe("v80-Release-Pin: Migrations- & Abdeckungs-Guard des 1.0.x-Vault-Fixtur
     erwarteSave100Flaechen(erwartet.state); // claude:2026-10-30T22:28:00+01:00 — SAVE 100 (1.4.2): leeres Kaufbuch, Gebührenschein-Schalter aus
     erwarteSave101Flaechen(erwartet.state); // claude:2026-10-31T11:46:28+01:00 — SAVE 101 (1.4.2): keine angepinnten Rezepte
     erwarteSave103Flaechen(erwartet.state); // claude:2026-10-31T16:08:21+01:00 — SAVE 103 (1.4.2): drei leere Warteschlangen-Vorlagen
+    erwarteSave106Flaechen(erwartet.state, result!.state); // claude:2026-12-05T10:49:22+01:00 — SAVE 106 (1.5): Neuverteilungs-Gutscheine
+    erwarteSave107Flaechen(erwartet.state); // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test): kein Turm-Hinweis, Startpunkt unverändert
     erwartet.state.bankOrder = (erwartet.state.bankOrder ?? []).filter((id): id is string => typeof id === "string" && !storagePredicate(content)(id));
     expect(JSON.parse(serialize(result!.state, raw.savedAt))).toEqual(erwartet);
   });
@@ -855,6 +868,163 @@ describe("Save-Kompat-Vault v104 (1.4.2.2): Begleiter-Spur-Nachzahlung", () => {
     const s = deserialize(raw, content, parsed.savedAt)!.state;
     expect(s.queueTemplates[0]?.name).toBe("Morgenrunde"); // der v103-Inhalt reist unverändert mit
     expect(s.petPity).toEqual((JSON.parse(raw) as { state: { petPity: unknown } }).state.petPity); // ohne Spur-Talent keine Nachzahlung
+    // claude:2026-12-05T09:31:10+01:00 — SAVE 105: das v104-Fixture ist nicht mehr der aktuelle Stand, darum Fixpunkt statt Byte-Gleichheit (die prüft der
+    // v105-Block); die Migration < 105 setzt Normalmodus/nicht aschegebunden, sonst bleibt alles.
+    expect(s.prestige.runMode).toBe("normal");
+    expect(s.prestige.ashbound).toBe(false);
+    expect(s.prestige.forced).toBeUndefined();
+    const once = serialize(s, parsed.savedAt);
+    expect(serialize(deserialize(once, content, parsed.savedAt)!.state, parsed.savedAt)).toBe(once);
+    const erwartet = JSON.parse(raw) as { version: number; state: GameState };
+    erwartet.version = SAVE_VERSION;
+    erwartet.state.version = SAVE_VERSION;
+    erwarteSave105Flaechen(erwartet.state);
+    erwarteSave106Flaechen(erwartet.state, s); // claude:2026-12-05T10:49:22+01:00 — SAVE 106 (1.5): Neuverteilungs-Gutscheine (Kodex-Ränge ⇒ Hinweis offen)
+    erwarteSave107Flaechen(erwartet.state); // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test): kein Turm-Hinweis, Startpunkt unverändert
+    expect((JSON.parse(once) as { state: GameState }).state).toEqual(erwartet.state);
+  });
+});
+
+// claude:2026-12-05T09:31:10+01:00 — Update 1.5 (SAVE 105, Hardmode/Aschegebunden): `v105-synthetic-1.5.json` über die REALE KETTE aus dem v104-Fixture: Laden, den
+// laufenden Durchgang als Hardmode + Aschegebunden markiert, Tod gegen ein Hardmode-Huhn (⇒ erzwungener Sturz), Sturz in den nächsten
+// Durchgang (wieder Hardmode + Aschegebunden), eine Minute Spiel, dann erneut Tod ⇒ der Stand ruht mit offenem erzwungenem Sturz;
+// gespeichert beim v104-savedAt als Sanitize-Fixpunkt. Ein laufender Kampf ist bewusst NICHT im Fixture: transiente Kampffelder
+// (enemyWard, Patt-Zähler, lastKill) machen den generischen Round-Trip-Wächter nach Offline-Aufholen ungleich (gilt für jeden Modus);
+// `combat.hardAffixes` über Laden/Speichern prüft save105-hardmode.test.ts. Generator war ein Einmal-Test, danach gelöscht.
+// claude:2026-12-05T10:17:08+01:00 — mit derselben Kette neu erzeugt (SAVE 105 noch nicht ausgeliefert): der erzwungene Sturz ohne Freischaltung
+// zahlt seit dem Chef-Entscheid 05.12. keine Basis-/Gold-Narben (Eintrag 0 Narben, `forcedEarly`) und zählt nicht als regulärer Sturz
+// (`prestige.forcedEarlyCount` 1; darum auch etwas weniger XP durch „Zeichen der Asche“ in der Spielminute danach).
+describe("Save-Kompat-Vault v105 (1.5): Hardmode, Aschegebunden und erzwungener Sturz bleiben", () => {
+  it("v105-synthetic-1.5.json: Modus, Aschegebunden, offener erzwungener Sturz und durch Tod beendeter Durchgang überstehen Laden, byte-gleich", () => {
+    const raw = readFileSync(join(VAULT_DIR, "v105-synthetic-1.5.json"), "utf-8");
+    const parsed = JSON.parse(raw) as { savedAt: number; version: number };
+    expect(parsed.version).toBe(105);
+    const s = deserialize(raw, content, parsed.savedAt)!.state;
+    expect(s.prestige.runMode).toBe("hard");
+    expect(s.prestige.ashbound).toBe(true);
+    expect(s.prestige.forced).toEqual({ monsterId: "chicken", where: "zone" });
+    expect(s.prestige.count).toBe(3);
+    expect(s.prestige.forcedEarlyCount).toBe(1); // claude:2026-12-05T10:17:08+01:00
+    const last = s.prestige.history[s.prestige.history.length - 1]!;
+    expect(last).toMatchObject({ count: 3, points: 0, runMode: "hard", ashbound: true, endedByDeath: true, forcedEarly: true });
+    expect(s.prestige.history[0]!.runMode).toBeUndefined(); // ältere Einträge bleiben ohne die neuen Felder
+    expect(s.combat.monsterId).toBeNull();
+    expect(s.queueTemplates[0]?.name).toBe("Morgenrunde"); // der v103/v104-Inhalt reist unverändert mit
+    // claude:2026-12-05T10:49:22+01:00 — SAVE 106: das v105-Fixture ist nicht mehr der aktuelle Stand, darum Fixpunkt statt Byte-Gleichheit (die prüft der
+    // v106-Block); die Migration < 106 ergänzt nur die beiden Gutscheine (beide Bücher haben Ränge ⇒ Hinweis offen), sonst bleibt alles.
+    expect(s.respecVouchers).toEqual({ prestige: true, slayer: true, acknowledged: false });
+    const once = serialize(s, parsed.savedAt);
+    expect(serialize(deserialize(once, content, parsed.savedAt)!.state, parsed.savedAt)).toBe(once);
+    const erwartet = JSON.parse(raw) as { version: number; state: GameState };
+    erwartet.state.version = SAVE_VERSION;
+    erwarteSave106Flaechen(erwartet.state, s);
+    erwarteSave107Flaechen(erwartet.state); // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test): kein Turm-Hinweis, Startpunkt unverändert
+    expect((JSON.parse(once) as { state: GameState }).state).toEqual(erwartet.state);
+  });
+
+  it("v105-synthetic-1.5.json: 12 h offline ruht der Stand (nur Zeit), danach geht der erzwungene Sturz ohne Freischaltung", () => {
+    const raw = readFileSync(join(VAULT_DIR, "v105-synthetic-1.5.json"), "utf-8");
+    const parsed = JSON.parse(raw) as { savedAt: number; state: GameState };
+    const s = deserialize(raw, content, parsed.savedAt + 12 * 3_600_000)!.state;
+    expect(s.prestige.forced).toEqual({ monsterId: "chicken", where: "zone" });
+    expect(s.elapsedMs).toBeGreaterThan(parsed.state.elapsedMs);
+    expect(s.activePlayMs).toBe(parsed.state.activePlayMs);
+    expect(s.skills).toEqual(parsed.state.skills);
+    expect(s.inventory).toEqual(parsed.state.inventory);
+    expect(s.stats).toEqual(parsed.state.stats);
+    expect(prestigeUnlock(s, content).ok).toBe(false);
+    expect(ascend(s, content, { runMode: "normal", ashbound: false })).toBe(true);
+    expect(s.prestige.count).toBe(4);
+    expect(s.prestige.forcedEarlyCount).toBe(2); // claude:2026-12-05T10:17:08+01:00 — zwei Stürze ohne Freischaltung, zwei reguläre
+    expect(prestigeRegularCount(s)).toBe(2);
+    expect(s.prestige.forced).toBeUndefined();
+    expect(s.prestige.runMode).toBe("normal");
+    expect(s.prestige.ashbound).toBe(false);
+    expect(s.prestige.history[s.prestige.history.length - 1]).toMatchObject({ count: 4, points: 0, runMode: "hard", ashbound: true, endedByDeath: true, forcedEarly: true });
+  });
+});
+
+// claude:2026-12-05T10:49:22+01:00 — Update 1.5 P7 (SAVE 106, Begleiter-Umbau, Neuverteilungs-Gutscheine): `v106-synthetic-1.5.json` über die REALE KETTE aus dem
+// v105-Fixture: Laden (Migration < 106 gibt beide Gutscheine, Hinweis offen, weil beide Bücher Ränge tragen), den Narbenbuch-Gutschein
+// eingelöst (4 Ränge, 30 Narben zurück), „Verstanden“ am Hinweis, gespeichert beim v105-savedAt als Sanitize-Fixpunkt. Der Jägerkodex
+// ruht in diesem Stand (Slayer unter 85), sein Gutschein bleibt offen. Generator war ein Einmal-Test, danach gelöscht.
+describe("Save-Kompat-Vault v106 (1.5): Neuverteilungs-Gutscheine", () => {
+  it("v106-synthetic-1.5.json: eingelöster Narbenbuch-Gutschein, offener Kodex-Gutschein, bestätigter Hinweis überstehen Laden, byte-gleich", () => {
+    const raw = readFileSync(join(VAULT_DIR, "v106-synthetic-1.5.json"), "utf-8");
+    const parsed = JSON.parse(raw) as { savedAt: number; version: number };
+    expect(parsed.version).toBe(106);
+    const s = deserialize(raw, content, parsed.savedAt)!.state;
+    expect(s.respecVouchers).toEqual({ prestige: false, slayer: true, acknowledged: true });
+    expect(respecVouchersPending(s)).toBe(false);
+    expect(s.talents.prestige).toBeUndefined();
+    expect(s.talents.slayer).toEqual({ tracking: 5, collar: 1, lore: 2 });
+    expect(s.prestige.points).toBe(126);
+    expect(s.prestige.pointsSpent).toBe(0);
+    expect(s.prestige.forced).toEqual({ monsterId: "chicken", where: "zone" }); // der v105-Inhalt reist unverändert mit
+    // claude:2026-12-06T11:27:59+01:00 — SAVE 107: das v106-Fixture ist nicht mehr der aktuelle Stand, darum Fixpunkt statt Byte-Gleichheit (die prüft der
+    // v107-Block); die Migration < 107 ergänzt nur `towerReworkNotice: null` (Turm bei Etage 0), sonst bleibt alles.
+    expect(s.towerReworkNotice).toBeNull();
+    const once = serialize(s, parsed.savedAt);
+    expect(serialize(deserialize(once, content, parsed.savedAt)!.state, parsed.savedAt)).toBe(once);
+    const erwartet = JSON.parse(raw) as { version: number; state: GameState };
+    erwartet.version = SAVE_VERSION;
+    erwartet.state.version = SAVE_VERSION;
+    erwarteSave107Flaechen(erwartet.state);
+    expect(JSON.parse(once)).toMatchObject({ version: SAVE_VERSION });
+    expect((JSON.parse(once) as { state: GameState }).state).toEqual(erwartet.state);
+  });
+
+  it("v106-synthetic-1.5.json: 12 h offline bleiben die Gutscheine; der Kodex-Gutschein geht erst mit offenem Kodex, dann genau einmal", () => {
+    const raw = readFileSync(join(VAULT_DIR, "v106-synthetic-1.5.json"), "utf-8");
+    const parsed = JSON.parse(raw) as { savedAt: number };
+    const s = deserialize(raw, content, parsed.savedAt + 12 * 3_600_000)!.state;
+    expect(s.respecVouchers).toEqual({ prestige: false, slayer: true, acknowledged: true });
+    expect(redeemRespecVoucher(s, content, "prestige")).toMatchObject({ ok: false, reason: "no_voucher" });
+    expect(redeemRespecVoucher(s, content, "slayer")).toMatchObject({ ok: false, reason: "locked" });
+    s.skills.slayer = { xp: xpForLevel(85) };
+    const before = s.slayerPoints;
+    const check = respecVoucherCheck(s, content, "slayer");
+    expect(redeemRespecVoucher(s, content, "slayer")).toEqual({ ok: true, ranks: 8, refund: check.refund });
+    expect(s.slayerPoints).toBe(before + check.refund);
+    expect(s.talents.slayer).toBeUndefined();
+    const back = deserialize(serialize(s, parsed.savedAt), content, parsed.savedAt)!.state;
+    expect(back.respecVouchers).toEqual({ prestige: false, slayer: false, acknowledged: true });
+    expect(redeemRespecVoucher(back, content, "slayer").ok).toBe(false);
+  });
+});
+
+// claude:2026-12-06T11:27:59+01:00 — 1.5 Spieler-Test (SAVE 107, Chef 06.12.2026: Turm-Startpunkt entschärft): `v107-synthetic-1.5.json` über die REALE KETTE aus
+// dem v106-Fixture: im Rohstand SYNTHETISCH ein Turm-Fortschritt von vor 1.5 gesetzt (`paragon` = Startpunkt 121, Rekord 140), geladen (Migration
+// < 107: Startpunkt 121 → 30, Rekord bleibt 140, Hinweis { oldCheckpoint 121, newCheckpoint 30, oldBest 140 } offen), gespeichert beim v106-savedAt als
+// Sanitize-Fixpunkt. Gegenüber dem v106-Fixture ändern sich nur `version`, `paragon` und das neue Feld. Ein laufender Turmkampf ist bewusst NICHT
+// im Fixture (transiente Kampffelder, s. v105-Block); das Beenden eines Turmkampfs über dem Limit prüft save107-tower-rework.test.ts. Generator war
+// ein Einmal-Test, danach gelöscht.
+describe("Save-Kompat-Vault v107 (1.5 Spieler-Test): Turm-Startpunkt entschärft, Hinweis offen", () => {
+  it("v107-synthetic-1.5.json: Startpunkt 30, Rekord 140 und offener Turm-Hinweis überstehen Laden, byte-gleich", () => {
+    const raw = readFileSync(join(VAULT_DIR, "v107-synthetic-1.5.json"), "utf-8");
+    const parsed = JSON.parse(raw) as { savedAt: number; version: number };
+    expect(parsed.version).toBe(107);
+    const s = deserialize(raw, content, parsed.savedAt)!.state;
+    expect(s.paragon).toEqual({ checkpoint: 30, best: 140 });
+    expect(towerReworkNoticePending(s)).toEqual({ oldCheckpoint: 121, newCheckpoint: 30, oldBest: 140 });
+    expect(s.respecVouchers).toEqual({ prestige: false, slayer: true, acknowledged: true }); // der v106-Inhalt reist unverändert mit
+    expect(s.prestige.forced).toEqual({ monsterId: "chicken", where: "zone" });
     expect(serialize(s, parsed.savedAt)).toBe(raw);
+  });
+
+  it("v107-synthetic-1.5.json: 12 h offline bleibt der Hinweis; „Verstanden“ hält über Laden/Speichern und den Aschesturz", () => {
+    const raw = readFileSync(join(VAULT_DIR, "v107-synthetic-1.5.json"), "utf-8");
+    const parsed = JSON.parse(raw) as { savedAt: number };
+    const s = deserialize(raw, content, parsed.savedAt + 12 * 3_600_000)!.state;
+    expect(s.paragon).toEqual({ checkpoint: 30, best: 140 });
+    expect(towerReworkNoticePending(s)).not.toBeNull();
+    // Der erzwungene Sturz (v105-Inhalt) räumt den Turm, der Hinweis bleibt bis „Verstanden“.
+    expect(ascend(s, content, { runMode: "normal", ashbound: false })).toBe(true);
+    expect(s.paragon).toEqual({ checkpoint: 0, best: 0 });
+    expect(towerReworkNoticePending(s)).toEqual({ oldCheckpoint: 121, newCheckpoint: 30, oldBest: 140 });
+    acknowledgeTowerReworkNotice(s);
+    const back = deserialize(serialize(s, parsed.savedAt), content, parsed.savedAt)!.state;
+    expect(towerReworkNoticePending(back)).toBeNull();
+    expect(back.towerReworkNotice).toBeNull();
   });
 });

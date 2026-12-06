@@ -1,0 +1,95 @@
+// claude:2026-12-06T12:40:20+01:00 — Abschluss-Textprüfung 1.5 (Fable, 06.12.): Korrekturen aus TEXT-FIXES.md
+// claude:2026-12-05T08:18:35+01:00 — Update 1.5: UI-Texte des Pakets „smokehouse“ (alle 7 Sprachen, s. define.ts).
+// claude:2026-12-05T08:30:46+01:00 — P2: Räucherhaus Stufe III (Eintöpfe & Festmahle, Feldfrüchte & Backwaren).
+// Gruppen-Sperrhinweis, leere Gruppe, Ablehnungsgrund `tier_locked` (Engine `CampRefineSetReason`) und die drei
+// Ausschlussgründe (Engine `RefineExclusionReason`). `{n}` = römische Ausbaustufe wie in `newhaven.level.label`.
+// claude:2026-12-05T08:59:57+01:00 — E6: Ausstoß-Vorschau gesperrter Rezepte (`{r}` = Stück pro Stunde) und der
+// Tooltip für Rezepte, die an ihre Rezeptdauer gekoppelt langsamer laufen (`{r}` = Durchläufe pro Stunde).
+import { fragment } from "./define";
+
+export const smokehouse = fragment({
+  en: {
+    "newhaven.refine.groupLocked": "From Level {n}",
+    "newhaven.refine.groupEmpty": "You have not mastered a recipe in this group yet.",
+    "newhaven.refineReason.tier_locked": "The Smokehouse handles this recipe from Level {n}.",
+    "newhaven.refine.excluded.success_roll": "This recipe can fail. The Smokehouse only handles recipes with a sure result.",
+    "newhaven.refine.excluded.random_output": "The yield depends on chance. The Smokehouse only handles fixed amounts.",
+    "newhaven.refine.excluded.input_shape": "The Smokehouse cannot handle this combination of ingredients.",
+    "newhaven.refine.excludedTag": "Not possible",
+    "newhaven.refine.ratePreview": "{r} per hour from Level {n}",
+    "newhaven.refine.runsRate": "{n} cycles per hour",
+    "newhaven.refine.slowNote": "Elaborate dishes take longer: the Smokehouse manages {r} cycles of this recipe per hour.",
+  },
+  de: {
+    "newhaven.refine.groupLocked": "Ab Stufe {n}",
+    "newhaven.refine.groupEmpty": "In dieser Gruppe beherrschst du noch kein Rezept.",
+    "newhaven.refineReason.tier_locked": "Das Räucherhaus verarbeitet dieses Rezept ab Stufe {n}.",
+    "newhaven.refine.excluded.success_roll": "Dieses Rezept kann misslingen. Das Räucherhaus verarbeitet nur Rezepte mit sicherem Ergebnis.",
+    "newhaven.refine.excluded.random_output": "Der Ertrag hängt vom Zufall ab. Das Räucherhaus verarbeitet nur feste Mengen.",
+    "newhaven.refine.excluded.input_shape": "Diese Zutaten-Kombination kann das Räucherhaus nicht verarbeiten.",
+    "newhaven.refine.excludedTag": "Nicht möglich",
+    "newhaven.refine.ratePreview": "{r} pro Stunde ab Stufe {n}",
+    "newhaven.refine.runsRate": "{n} Durchläufe pro Stunde",
+    "newhaven.refine.slowNote": "Aufwendige Gerichte brauchen länger: Das Räucherhaus schafft hiervon {r} Durchläufe pro Stunde.",
+  },
+  es: {
+    "newhaven.refine.groupLocked": "Desde el nivel {n}",
+    "newhaven.refine.groupEmpty": "Aún no dominas ninguna receta de este grupo.",
+    "newhaven.refineReason.tier_locked": "El Ahumadero procesa esta receta a partir del nivel {n}.",
+    "newhaven.refine.excluded.success_roll": "Esta receta puede fallar. El Ahumadero solo procesa recetas de resultado seguro.",
+    "newhaven.refine.excluded.random_output": "El rendimiento depende del azar. El Ahumadero solo trabaja con cantidades fijas.",
+    "newhaven.refine.excluded.input_shape": "El Ahumadero no puede procesar esta combinación de ingredientes.",
+    "newhaven.refine.excludedTag": "No es posible",
+    "newhaven.refine.ratePreview": "{r} por hora desde el nivel {n}",
+    "newhaven.refine.runsRate": "{n} ciclos por hora",
+    "newhaven.refine.slowNote": "Los platos elaborados tardan más: el Ahumadero completa {r} ciclos de esta receta por hora.",
+  },
+  "pt-BR": {
+    "newhaven.refine.groupLocked": "A partir do nível {n}",
+    "newhaven.refine.groupEmpty": "Você ainda não domina nenhuma receita deste grupo.",
+    "newhaven.refineReason.tier_locked": "O Defumadouro processa esta receita a partir do nível {n}.",
+    "newhaven.refine.excluded.success_roll": "Esta receita pode falhar. O Defumadouro só processa receitas de resultado garantido.",
+    "newhaven.refine.excluded.random_output": "O rendimento depende da sorte. O Defumadouro só trabalha com quantidades fixas.",
+    "newhaven.refine.excluded.input_shape": "O Defumadouro não consegue processar esta combinação de ingredientes.",
+    "newhaven.refine.excludedTag": "Não é possível",
+    "newhaven.refine.ratePreview": "{r} por hora a partir do nível {n}",
+    "newhaven.refine.runsRate": "{n} ciclos por hora",
+    "newhaven.refine.slowNote": "Pratos elaborados levam mais tempo: o Defumadouro faz {r} ciclos desta receita por hora.",
+  },
+  fr: {
+    "newhaven.refine.groupLocked": "Dès le niveau {n}",
+    "newhaven.refine.groupEmpty": "Tu ne maîtrises encore aucune recette de ce groupe.",
+    "newhaven.refineReason.tier_locked": "Le Fumoir traite cette recette à partir du niveau {n}.",
+    "newhaven.refine.excluded.success_roll": "Cette recette peut échouer. Le Fumoir ne traite que des recettes au résultat assuré.",
+    "newhaven.refine.excluded.random_output": "Le rendement dépend du hasard. Le Fumoir ne traite que des quantités fixes.",
+    "newhaven.refine.excluded.input_shape": "Le Fumoir ne peut pas traiter cette combinaison d'ingrédients.",
+    "newhaven.refine.excludedTag": "Impossible",
+    "newhaven.refine.ratePreview": "{r} par heure dès le niveau {n}",
+    "newhaven.refine.runsRate": "{n} cycles par heure",
+    "newhaven.refine.slowNote": "Les plats élaborés prennent plus de temps : le Fumoir en réalise {r} cycles par heure.",
+  },
+  ru: {
+    "newhaven.refine.groupLocked": "С уровня {n}",
+    "newhaven.refine.groupEmpty": "В этой группе ты пока не освоил ни одного рецепта.",
+    "newhaven.refineReason.tier_locked": "Коптильня берёт этот рецепт с уровня {n}.",
+    "newhaven.refine.excluded.success_roll": "Этот рецепт может не удаться. Коптильня берёт только рецепты с гарантированным результатом.",
+    "newhaven.refine.excluded.random_output": "Выход зависит от случая. Коптильня работает только с точным количеством.",
+    "newhaven.refine.excluded.input_shape": "Коптильня не справится с таким набором ингредиентов.",
+    "newhaven.refine.excludedTag": "Невозможно",
+    "newhaven.refine.ratePreview": "{r} в час с уровня {n}",
+    "newhaven.refine.runsRate": "Циклов в час: {n}",
+    "newhaven.refine.slowNote": "Сложные блюда готовятся дольше: темп Коптильни для этого рецепта {r} в час.",
+  },
+  zh: {
+    "newhaven.refine.groupLocked": "{n} 级解锁",
+    "newhaven.refine.groupEmpty": "这一类你还没有掌握任何配方。",
+    "newhaven.refineReason.tier_locked": "熏房达到 {n} 级后才能处理这个配方。",
+    "newhaven.refine.excluded.success_roll": "这个配方可能失败。熏房只处理结果确定的配方。",
+    "newhaven.refine.excluded.random_output": "产量取决于运气。熏房只处理产量固定的配方。",
+    "newhaven.refine.excluded.input_shape": "熏房无法处理这种食材组合。",
+    "newhaven.refine.excludedTag": "无法处理",
+    "newhaven.refine.ratePreview": "{n} 级起每小时 {r}",
+    "newhaven.refine.runsRate": "每小时 {n} 个周期",
+    "newhaven.refine.slowNote": "复杂菜肴耗时更长：熏房每小时可完成 {r} 轮这个配方。",
+  },
+});

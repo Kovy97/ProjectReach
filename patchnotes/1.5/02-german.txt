@@ -1,0 +1,66 @@
+=== TITEL ===
+Grim Reach 1.5 - Aschegebunden
+
+=== TEXT (BBCode) ===
+[p]Jäger,[/p][p]1.5 bringt das Feature, das sich viele von euch in der einen oder anderen Form gewünscht haben: eine echte Herausforderung. Der Schwere Modus macht jeden Gegner zäher, verleiht ihm gefährliche Eigenschaften und entlohnt dich dafür mit besserer Beute, und mit Aschegebunden zählt jeder Tod. Außerdem haben wir neu aufgebaut, wie Begleiter Schaden verursachen, das Endgame darauf neu abgestimmt und eine lange Liste eurer Meldungen abgearbeitet.[/p][hr][/hr][p]
+[/p][h1]Schwerer Modus[/h1][p]
+[/p][list][*][p][b]Wähle deinen Weg.[/b] Beim Erstellen eines Charakters und nach jedem Aschesturz wählst du jetzt den Modus deines nächsten Durchgangs: [b]Normal[/b] oder [b]Schwerer Modus[/b]. Wechseln kannst du mit jedem Aschesturz. Bestehende Charaktere spielen im Modus Normal weiter, für sie ändert sich nichts.
+[/p][/*][*][p][b]Stärkere Gegner.[/b] Im Schweren Modus haben Gegner 60 % mehr Leben, richten 35 % mehr Schaden an und treffen 15 % genauer. Das gilt überall: in Zonen, bei Elite-Gegnern, Slayer-Aufträgen, in Dungeons, Raids und im Paragonturm. Raids steigen sanfter, mit 40 % mehr Leben und 25 % mehr Schaden.
+[/p][/*][*][p][b]Gegnereigenschaften.[/b] Etwa 35 % der gewöhnlichen Gegner tragen eine Eigenschaft, Elite-Gegner, Dungeon- und Raidbosse immer. Es gibt 11 Eigenschaften: [b]Vampirisch, Regenerierend, Gepanzert, Flink, Rasend, Wuchtig, Brennend, Giftig, Frostig, Verhüllt[/b] und [b]Unbeirrbar[/b]. Fahre im Kampf mit der Maus über eine Eigenschaft, um genau zu sehen, was sie bewirkt. Die Eigenschaften werden so kombiniert, dass kein Gegner unschlagbar wird.
+[/p][/*][*][p][b]Bessere Belohnungen.[/b] Seltene Drops mit einer Grundchance von 5 % oder weniger fallen 50 % häufiger. Die Beutelisten zeigen die höhere Chance in Orange. Ein Aschesturz am Ende eines Durchgangs im Schweren Modus bringt 25 % mehr Narben. XP und Gold bleiben gleich.
+[/p][/*][*][p][b]Aschegebunden (optional).[/b] Du willst noch mehr aufs Spiel setzen? Hake bei der Moduswahl [b]Aschegebunden[/b] an, egal ob in Normal oder im Schweren Modus. Dann beendet jeder Tod deinen Durchgang und erzwingt einen Aschesturz mit deinem aktuellen Fortschritt, danach wählst du den Modus deines nächsten Durchgangs. Verloren geht dabei nichts, was ein Aschesturz nicht ohnehin nimmt. Solange die Voraussetzungen des Scherbenaltars nicht erfüllt sind, bringt ein früher, erzwungener Aschesturz Narben nur für echten Fortschritt, ohne Grund- und Gold-Narben. Absichtlich zu sterben lohnt sich also nicht. Vor riskanten Schritten wie Raids, dem Paragonturm und dem automatischen Aufstieg im Turm warnt dich das Spiel. Aschegebunden ist für erfahrene Spieler gedacht, und der Haken ist bei jeder Wahl zunächst aus, damit du jedes Mal neu entscheidest.
+[/p][/*][*][p]Deinen aktuellen Modus siehst du auf dem Charakterblatt und in der Kopfleiste, und die Liste deiner früheren Aschestürze merkt sich den Modus jedes Durchgangs. Im Schweren Modus erinnern dich die Dungeonkarten daran, dass die Gegner deutlich stärker sind als das empfohlene Level.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Begleiter überarbeitet[/h1][p]
+Begleiter sollten dich unterstützen, nicht tragen. Ihre Fähigkeiten zogen einen Anteil vom Leben des Gegners ab, und so richteten sie in langen Kämpfen, in Raids und im Paragonturm weit mehr Schaden an als du. Das ändert sich jetzt.
+[/p][list][*][p][b]Begleiterschaden wächst jetzt mit deinem.[/b] Jede Schadensfähigkeit verursacht ein Vielfaches deines durchschnittlichen Treffers. Bessere Ausrüstung macht auch deinen Begleiter stärker. Im Schnitt steuert ein Begleiter jetzt etwa ein Fünftel deines Gesamtschadens bei.
+[/p][/*][*][p][b]Jede Fähigkeit hat ihren eigenen Charakter.[/b] Gegnerische Rüstung mindert jetzt die Treffer der Begleiter, außer bei durchschlagenden Fähigkeiten, die sie ignorieren. Kritische Fähigkeiten treffen mit deinem eigenen kritischen Treffer. Der Fähigkeitstext zeigt den aktuellen Schaden anhand deiner Werte, und das Kampfprotokoll zeigt den Schaden, den jede Fähigkeit verursacht hat.
+[/p][/*][*][p][b]Fairere Wechselwirkungen.[/b] Begleitergift hat eigene Stapel und nährt nicht mehr die Seucheneffekte deiner Ausrüstung. Schadensboni, die du ohnehin trägst, zählen beim Schaden über Zeit deiner Begleiter nicht mehr doppelt. Beinzehrer heilt dich weiterhin um denselben Betrag wie zuvor.
+[/p][/*][*][p][b]Kostenlose Neuverteilung.[/b] Jeder bestehende Charakter bekommt je eine kostenlose Neuverteilung für das [b]Narbenbuch[/b] und den [b]Jägerkodex[/b]. Jeder Punkt kommt zurück und du verteilst ihn neu, oder du behältst deine Ränge. Ein Hinweis am Scherbenaltar erklärt die Änderung.
+[/p][/*][/list][p]
+[/p][h2]Was das für das Endgame bedeutet[/h2][p]
+[/p][list][*][p][b]Paragonturm:[/b] Begleiter tragen dich nicht mehr bis in die Hunderte von Etagen. Starke Builds erreichen jetzt ungefähr die Etagen 30 bis 40. Wenn du viel höher geklettert bist, wissen wir, dass das wehtut. Diese Etagen kamen von Begleitern, die viel stärker waren als gedacht. Deshalb wandern die Belohnungen des Turms jetzt dorthin, wo der Aufstieg endet:
+[/p][/*][*][p][b]Turm-Narben:[/b] 1 Narbe je 4 Etagen statt je 10, die vollen 10 Narben gibt es also schon ab Etage 40.
+[/p][/*][*][p][b]Turmtruhen:[/b] Die Truhenstufen ab Etage 50 und 100 beginnen jetzt ab Etage 40 und 50, mit derselben Beute.
+[/p][/*][*][p][b]Erfolge:[/b] Die Erfolge für Etage 50 und 100 verlangen jetzt Etage [b]35[/b] und [b]40[/b]. Bereits freigeschaltete Erfolge bleiben freigeschaltet.
+[/p][/*][*][p][b]Rekord und gespeicherte Etage:[/b] Dein Turmrekord bleibt. Liegt deine gespeicherte Etage über Etage 40, wird sie auf Etage 30 gesetzt, damit du nicht direkt in einen Kampf läufst, den du nicht gewinnen kannst. Warst du höher als Etage 40, erklärt dir ein Hinweis beim ersten Betreten des Turms nach dem Update alle Änderungen.
+[/p][/*][*][p][b]Raids:[/b] Gobkha'raz auf Mythisch richtet weniger Schaden an, sodass alle drei Kampfstile den Raid in der vorgesehenen Zeit abschließen können, ohne auf einen Schadensbegleiter angewiesen zu sein.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Wuchtdämpfung für Nah- und Fernkampf[/h1][p]
+Im Endgame überlebten Magier Kämpfe, die Schadens-Builds im Nah- und Fernkampf nicht überstanden, weil ihr Ward die größten Treffer schluckte. Statt Magier zu schwächen, bekommen Nah- und Fernkampf jetzt einen eigenen Schutz.
+[/p][list][*][p][b]Wuchtdämpfung:[/b] Platte und Leder federn jetzt schwere Treffer ab. Der Teil eines Gegnertreffers über 10 % deines maximalen Lebens sinkt um 16 % für jedes Plattenteil und um 14 % für jedes Lederteil, das du an Kopf, Brust, Beinen, Händen und Füßen trägst, bis höchstens 80 %.
+[/p][/*][*][p]Sie wirkt nicht mit einer Magiewaffe oder mit einem Schild in der Nebenhand, weil Schilde bereits blocken. Für Magier ändert sich nichts.
+[/p][/*][*][p]Schadens-Builds im Nah- und Fernkampf überleben jetzt die härtesten Dungeons, Elite-Gegner, Weltbosse, die oberen Etagen des Slayer-Turms und den Raid auf Mythisch, und jeder Kampfstil schafft den Raid auf Heroisch im Schweren Modus. Deine Wuchtdämpfung findest du in deinen Kampfwerten und in den Tooltips von Rüstungen.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Stärkere Regeneration[/h1][p]
+Regenerationseffekte heilten über ihre ganze Dauer weniger als ein einzelner Fisch. Jetzt lohnen sie sich:
+[/p][list][*][p][b]Glutblatt-Tonikum[/b] 0,2 → 0,5 Leben pro Sekunde, [b]Glutwurz-Tonikum[/b] 0,3 → 1, [b]Eisenrinden-Tonikum[/b] 0,1 → 0,6 (sein Bonus auf das maximale Leben bleibt), [b]Panacea-Elixier[/b] 0,2 → 3.
+[/p][/*][*][p][b]Sternkappen-Risotto[/b] 1 → 2 Leben pro Sekunde, [b]Blutheil-Trank[/b] 6 → 14.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Aus euren Meldungen[/h1][p]
+[/p][list][*][p][b]Tooltips für Statuseffekte.[/b] Fahre mit der Maus über Brand, Gift, Frost oder einen anderen Effekt auf einem Gegner, um den Schaden pro Sekunde, die Summe über die Restdauer, die Stapel und die Dauer zu sehen.
+[/p][/*][*][p][b]Räucherhaus Stufe III kocht alles.[/b] Auf Stufe III verarbeitet das Räucherhaus jetzt alle vier Kochgruppen, auch Eintöpfe & Festmahle und Feldfrüchte & Backwaren: 50 Rezepte statt 31. Aufwendige Gerichte brauchen länger, daher schafft das Räucherhaus davon weniger Durchläufe pro Stunde. Fahre mit der Maus über den Ertrag, um die Rate zu sehen.
+[/p][/*][*][p][b]Beute sehen, bevor du farmst.[/b] Das Bestiarium, die Dungeon-Vorschau und die Fertigkeitskarten zeigen, was droppen kann, samt Chancen. Grün heißt, du kannst den Gegenstand jetzt benutzen, Rot heißt, dein Level reicht noch nicht, und Gegenstände, die du noch nie gefunden hast, sind markiert.
+[/p][/*][*][p][b]Fertigkeitskarten zählen dein Lager mit.[/b] Die Zahl oben links rechnet jetzt Inventar, Bank und Lager zusammen. Fahre mit der Maus darüber, um die Aufteilung zu sehen.
+[/p][/*][*][p][b]Scherbenaltar von Anfang an.[/b] Der Scherbenaltar ist von Beginn an sichtbar und zeigt immer, wie viele Narben dir ein Aschesturz gerade einbringen würde, auch bevor er freigeschaltet ist.
+[/p][/*][*][p][b]Das Fenster merkt sich, wo du es gelassen hast.[/b] Im Fenstermodus öffnet sich das Spiel wieder auf demselben Monitor, in derselben Größe und Position und maximiert, wenn du es so verlassen hast. Gibt es diesen Monitor nicht mehr, öffnet es sich wie bisher auf deinem Hauptbildschirm.
+[/p][/*][*][p][b]Äxte als Werkzeug.[/b] Äxte verlangten Angriff, selbst wenn du sie zum Holzfällen benutzt hast. Jetzt reicht dasselbe Level in Holzfällen, um eine Axt als Werkzeug zu nutzen. Zum Kämpfen brauchst du weiterhin Angriff.
+[/p][/*][*][p][b]Hinweis zur Begleiter-Spur.[/b] Ist die Spur voll, du kämpfst aber in einem anderen Stil, als der Begleiter braucht, sagt dir die Begleiter-Seite jetzt, dass du deinen Stil wechseln sollst.
+[/p][/*][*][p][b]Fehlende Texte.[/b] Eine neue automatische Prüfung findet Texte, die als rohe Schlüssel erscheinen würden, wie es bei der Werkstattkiste passiert ist, noch bevor ein Update erscheint.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Fehlerbehebungen[/h1][p]
+[/p][list][*][p]Das Champion-Fenster sitzt jetzt standardmäßig unten rechts und ist im Kampf eingeklappt, damit es „Kampf beenden“ und andere Knöpfe nicht mehr verdeckt.
+[/p][/*][*][p]Das Kampfprotokoll zeigt bei 1366x768 jetzt mehrere Zeilen, statt zu einem leeren Streifen zu schrumpfen.
+[/p][/*][*][p]Auf den Monsterkarten heißt die Markierung für Gegner, denen du klar überlegen bist, jetzt „Leicht“ statt „Stark“. Das klang, als wäre der Gegner der Starke.
+[/p][/*][*][p]Eine geöffnete Zone beginnt jetzt oben, nicht mehr mitten in ihrer Gegnerliste.
+[/p][/*][*][p]„Enthält Auftragsziel“ und das Abzeichen „Elite“ liegen auf den Zonenkarten nicht mehr übereinander.
+[/p][/*][*][p]Das Räucherhaus meldet bei Rezepten ohne Vorrat nicht mehr, dass alle Zutaten vorhanden sind.
+[/p][/*][*][p]Viele kleinere Korrekturen am Layout bei 1366x768, an Zahlenformaten und an Texten in allen Sprachen.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[b]Danke für jede Meldung. Immer her damit.[/b][/p]

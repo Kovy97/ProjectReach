@@ -118,6 +118,17 @@ import {
   makeFightQueueEntry,
 } from "@hearthforge/shared";
 import type { EliteZoneState, FarmPlot, HuntCatch, HuntTrap } from "@hearthforge/shared";
+// claude:2026-12-05T09:16:45+01:00 — SAVE 105 Hardmode/Aschegebunden (Update 1.5)
+import type { HardAffixId, HardAffixRoll, PrestigeForced, StatusType } from "@hearthforge/shared";
+import { HARD_AFFIX_IDS, HARD_AFFIX_UNYIELDING_POOL, HARD_AFFIX_UNYIELDING_STATUSES, PRESTIGE_FORCED_WHERE, RUN_MODES } from "@hearthforge/shared";
+import { HARD_AFFIX_EXCLUSIVE_PAIRS } from "@hearthforge/shared"; // claude:2026-12-05T10:17:08+01:00 — Ausschluss-Paare der Eigenschaften
+// claude:2026-12-05T10:49:22+01:00 — SAVE 106 Begleiter-Umbau (Update 1.5): Gutscheine und Begleiter-Anteil der Gegner-Status
+import type { StatusEffect, TalentRespecVouchers } from "@hearthforge/shared";
+import { POISON_MAX_STACKS } from "@hearthforge/shared";
+import { grantRespecVouchers } from "@hearthforge/engine";
+// claude:2026-12-06T11:27:59+01:00 — SAVE 107 Turm-Startpunkt entschärft (1.5 Spieler-Test, Chef 06.12.)
+import type { TowerReworkNotice } from "@hearthforge/shared";
+import { PARAGON_REWORK_CHECKPOINT_LIMIT, PARAGON_REWORK_CHECKPOINT_TARGET } from "@hearthforge/shared";
 import type { HuntCatchTally } from "@hearthforge/engine";
 import { SLAYER_RETRY_RECOVERY_MS, legacyVariantCellLayout, syncVariantCells } from "@hearthforge/engine"; // claude:2026-10-31T14:21:06+01:00 — + Slayer-Erholung // claude:2026-10-25T18:02:00+01:00 — feste Fächer der Variantenzellen (SAVE 98)
 import type { InventoryState } from "@hearthforge/shared"; // claude:2026-10-25T18:02:00+01:00
@@ -859,7 +870,9 @@ function sanitizeState(state: GameState, content: ContentDB): GameState {
       //   Slot. Gestrippt wird alles, was die Engine-Verben (engine/refine.ts) nie erzeugt hätten:
       //   Schlüssel, die gar keine Veredelungs-Anlage sind (`refineKindOf`), unbekannte oder für
       //   DIESE Anlage unzulässige Rezept-IDs (`isRefineRecipe` — z.B. ein mehrzutatiges
-      //   `smelt_bronze` oder ein Kochrezept im Schmelzofen). Die LEVEL-Anforderung wird hier
+      //   `smelt_bronze` oder ein Kochrezept im Schmelzofen). (claude:2026-12-05T11:47:31+01:00 — seit 1.5 sind im Räucherhaus
+      //   auch Mehr-Zutaten-Rezepte zulässig, freigeschaltet ab Stufe III; Ladeobergrenze accMs dort
+      //   120 000 ms, s. engine `refineAccCapMs`.) Die LEVEL-Anforderung wird hier
       //   bewusst NICHT geprüft: sie hängt am Spielstand, nicht an der Struktur — ein Rezept, das
       //   der Spieler (noch) nicht beherrscht, ruht in refine.ts still, statt die Wahl zu
       //   verlieren (Rückstufung durch einen künftigen Level-Rebalance darf keinen Datenverlust
@@ -1262,6 +1275,11 @@ function sanitizeState(state: GameState, content: ContentDB): GameState {
               entry.tally = tally;
             }
           }
+          // claude:2026-12-05T09:16:45+01:00 — SAVE 105: Modus/Aschegebunden/„durch Tod beendet“ nur, wenn gültig (fehlt bei älteren Einträgen = normal/nein/nein).
+          if (typeof rec.runMode === "string" && (RUN_MODES as readonly string[]).includes(rec.runMode)) entry.runMode = rec.runMode as PrestigeRecord["runMode"];
+          if (typeof rec.ashbound === "boolean") entry.ashbound = rec.ashbound;
+          if (typeof rec.endedByDeath === "boolean") entry.endedByDeath = rec.endedByDeath;
+          if (rec.forcedEarly === true) entry.forcedEarly = true; // claude:2026-12-05T10:17:08+01:00 — nur „wahr“ wird gespeichert
           clean.history.push(entry);
         }
         if (clean.history.length > PRESTIGE_HISTORY_MAX) {
@@ -1294,6 +1312,16 @@ function sanitizeState(state: GameState, content: ContentDB): GameState {
       // claude:2026-10-31T14:58:54+01:00 — SAVE 102: Rückgabe-Beleg (Zahlen ganzzahlig ≥ 0, `total` = Summe, `acknowledged` strikt boolean);
       // fehlt/kaputt ⇒ null. Ob die Rückgabe noch läuft, entscheidet `deserialize` an der Original-Version, nicht dieses Feld.
       clean.respec142 = sanitizePrestigeRespec142(r.respec142);
+      // claude:2026-12-05T09:16:45+01:00 — SAVE 105: Modus (unbekannt ⇒ normal), Aschegebunden (strikt boolean, sonst false), erzwungener Sturz nur mit
+      // Aschegebunden und gültigem Ort (sonst verworfen: ein Stand ohne Aschegebunden kann nicht eingefroren sein).
+      clean.runMode = typeof r.runMode === "string" && (RUN_MODES as readonly string[]).includes(r.runMode) ? (r.runMode as PrestigeState["runMode"]) : "normal";
+      clean.ashbound = r.ashbound === true;
+      const forced = clean.ashbound ? sanitizePrestigeForced(r.forced, content) : null;
+      if (forced) clean.forced = forced;
+      // claude:2026-12-05T10:17:08+01:00 — SAVE 105: erzwungene Stürze vor der Freischaltung, Ganzzahl 0..count (mehr Stürze als insgesamt gibt es nicht);
+      // 0 ⇒ Feld weg (wie bei jedem Stand ohne solche Stürze).
+      const early = Math.min(clean.count, finiteIntNonNeg(r.forcedEarlyCount, Number.MAX_SAFE_INTEGER, 0));
+      if (early > 0) clean.forcedEarlyCount = early;
     } else {
       // claude:2026-10-30T18:47:00+01:00 — SAVE 99: ganz fehlender/kaputter Prestige-Zustand ⇒ Raid-Laufanker = aktueller Stand
       // (kein Narben-Geschenk für alte Abschlüsse; die gibt einmalig `raidFirst`).
@@ -1469,7 +1497,9 @@ function sanitizeState(state: GameState, content: ContentDB): GameState {
         magnitude: clampFinite(e.magnitude, 0, QTY_HARD_CAP, 0),
       }));
   cb.playerEffects = sanitizeEffects(cb.playerEffects);
-  cb.enemyEffects = sanitizeEffects(cb.enemyEffects);
+  // claude:2026-12-05T10:49:22+01:00 — SAVE 106 (1.5 P7): Gegner-Status dürfen einen Begleiter-Anteil tragen (s. sanitizeEnemyEffectShare).
+  const rawEnemyEffects = (Array.isArray(cb.enemyEffects) ? cb.enemyEffects : []).filter((r) => r && typeof r.type === "string");
+  cb.enemyEffects = sanitizeEffects(cb.enemyEffects).map((e, i) => sanitizeEnemyEffectShare(e, rawEnemyEffects[i]));
   if (Array.isArray(cb.log) && cb.log.length > COMBAT_LOG_MAX) {
     cb.log = cb.log.slice(-COMBAT_LOG_MAX);
   } else if (!Array.isArray(cb.log)) {
@@ -1482,6 +1512,15 @@ function sanitizeState(state: GameState, content: ContentDB): GameState {
     // claude:2026-10-31T14:21:06+01:00 — 1.4.2: die Slayer-Erholung (30 s) nutzt dieselbe Kampfpause; Neuladen darf sie nicht auf 2 s kürzen.
     const cd = clampFinite(cb.cooldownRemainingMs, 0, Math.max(KILL_COOLDOWN_MS, SLAYER_RETRY_RECOVERY_MS), 0);
     cb.cooldownRemainingMs = cd > 0 ? cd : undefined;
+  }
+  // claude:2026-12-05T09:16:45+01:00 — SAVE 105 (Hardmode): Eigenschaften nur in einem laufenden Kampf eines Hardmode-Durchgangs (der Prestige-Block oben ist schon
+  // gehärtet); bekannte Ids, keine Zeile doppelt (Brennend/Giftig/Frostig zählen als eine), „Unbeirrbar“ mit 1–2 bekannten Statusarten
+  // ohne Doppel. Leer oder ungültig ⇒ Feld weg. Transienter Wuchtig-Zähler fällt immer weg. Idempotent.
+  {
+    const affixes = cb.monsterId !== null && state.prestige?.runMode === "hard" ? sanitizeHardAffixes(cb.hardAffixes) : [];
+    if (affixes.length > 0) cb.hardAffixes = affixes;
+    else delete cb.hardAffixes;
+    delete cb.hardAttackCount;
   }
   // — Paragonturm (SAVE_VERSION 61, dungeon-rework-spec §7): STRIKT härten. —
   //   (1) state.paragon: checkpoint/best endlich, ≥ 0, ganzzahlig, ≤ PARAGON_MAX_FLOOR
@@ -1730,6 +1769,12 @@ function sanitizeState(state: GameState, content: ContentDB): GameState {
   //   ≤ 24 Zeichen) + Einträge nur mit bekannten Aktions-/Monster-/Dungeon-/Raid-Ids (Muster `actionQueue`), Ziel endliche positive
   //   Ganzzahl oder null, höchstens 30. Fehlt/kaputt ⇒ alle leer. Idempotent. claude:2026-10-31T16:08:21+01:00 —
   state.queueTemplates = cleanQueueTemplates((state as Partial<GameState>).queueTemplates, content);
+  // — Neuverteilungs-Gutscheine (SAVE_VERSION 106, 1.5): null oder genau drei strikt boolesche Felder; kaputt/fehlt ⇒ null (kein Gutschein,
+  //   nie einer erfunden). Idempotent. claude:2026-12-05T10:49:22+01:00 —
+  state.respecVouchers = sanitizeRespecVouchers((state as Partial<GameState>).respecVouchers);
+  // — Turm-Hinweis (SAVE_VERSION 107, 1.5 Spieler-Test): null oder drei Ganzzahlen 0..PARAGON_MAX_FLOOR; kaputt/fehlt (auch ein Stand ≥ 107 ohne Feld)
+  //   ⇒ null (kein Hinweis, nie einer erfunden). Idempotent. claude:2026-12-06T11:27:59+01:00 —
+  state.towerReworkNotice = sanitizeTowerReworkNotice((state as Partial<GameState>).towerReworkNotice);
   // — Jagen (SAVE_VERSION 85, spec-technik §3/§5): `huntTraps` STRIKT härten — fixe Länge HUNT_TRAP_SLOTS;
   //   Gebiet nur, wenn es in `content.huntingZones` steht (sonst Platz leer, Köder verfällt — Muster
   //   unbekannte Crop), `remainingMs` endlich in [0, trapMs] (nie „ewig gestellt"), `autoRebait`/
@@ -3219,6 +3264,9 @@ function migrateState(state: GameState, content: ContentDB): GameState {
     // ersten Tick nach dem Load über `eliteCombatMonster` auf und beendet den Kampf sauber, falls die
     // Variante/das Basis-Monster nicht mehr existiert (Muster jeder anderen stale `monsterId`).
     eliteVariantId: typeof cb?.eliteVariantId === "string" ? cb.eliteVariantId : undefined,
+    // claude:2026-12-05T09:16:45+01:00 — SAVE 105 (Hardmode): Eigenschaften des laufenden Gegners WERDEN persistiert (Muster paragonFloor/eliteVariantId). Alt-Saves
+    // ⇒ undefined. Die Härtung (bekannte Ids, ohne Doppel, nur im laufenden Hardmode-Kampf) macht sanitizeState.
+    hardAffixes: Array.isArray(cb?.hardAffixes) ? cb.hardAffixes : undefined,
     // Pet-Ability-Laufzeitzustand (SAVE_VERSION 30→31): getriggertes Pet-Kampf-Framework.
     // Transient (gehört zum laufenden Kampf) → Alt-Saves bekommen einfach den frischen Default.
     petAbility:
@@ -4118,6 +4166,33 @@ function migrateState(state: GameState, content: ContentDB): GameState {
     state.queueTemplates = emptyQueueTemplates();
   }
 
+  // ── Hardmode und Aschegebunden (SAVE_VERSION 104 → 105, Update 1.5, Chef-Entscheid E5, design/1.5/hardmode-konzept.md § 6) ──
+  // claude:2026-12-05T09:16:45+01:00 — Neue Felder `prestige.runMode`/`prestige.ashbound`: jeder Stand < 105 läuft im Normalmodus, nicht aschegebunden, ohne
+  // erzwungenen Sturz; ein Dev-Stand mit Feldern verliert sie (vor 105 gab es keinen Hardmode). Historien-Einträge bleiben ohne die
+  // neuen Felder (= normal/nein/nein). `combat.hardAffixes` kann es vorher nicht geben. Die Härtung macht sanitizeState. Idempotent.
+  if ((state.version ?? 0) < 105 && state.prestige && typeof state.prestige === "object") {
+    const pr = state.prestige as Partial<PrestigeState>;
+    pr.runMode = "normal";
+    pr.ashbound = false;
+    delete pr.forced;
+    delete pr.forcedEarlyCount; // claude:2026-12-05T10:17:08+01:00
+  }
+  if ((state.version ?? 0) < 105 && state.combat && typeof state.combat === "object") delete state.combat.hardAffixes;
+
+  // ── Begleiter-Umbau: Neuverteilungs-Gutscheine (SAVE_VERSION 105 → 106, Update 1.5, Chef-Entscheide E1b/E1c) ──
+  // claude:2026-12-05T10:49:22+01:00 — Jeder Stand < 106 (also jeder Spielstand von vor 1.5) bekommt je eine kostenlose Neuverteilung für Narbenbuch und
+  // Jägerkodex (`grantRespecVouchers`): beide offen; hat er in keinem der Bücher einen Rang, gilt der Hinweis als bestätigt (er sähe nichts
+  // Einlösbares). Ein Dev-Stand, der das Feld schon trägt, behält es. Neue Spiele (createGame) tragen null. Härtung in sanitizeState. Idempotent.
+  if ((state.version ?? 0) < 106 && !(state as Partial<GameState>).respecVouchers) {
+    state.respecVouchers = grantRespecVouchers(state);
+  }
+
+  // ── Turm-Startpunkt entschärfen + Hinweis (SAVE_VERSION 106 → 107, 1.5 Spieler-Test, Chef 06.12.2026) ──
+  // claude:2026-12-06T11:27:59+01:00 — Seit 1.5 skaliert der Begleiter-Schaden mit dem eigenen Treffer; Startpunkte von vor 1.5 (Etage 100–300) wären ein
+  // sicherer Tod. Läuft bewusst HIER in migrateState, also VOR dem Offline-Nachholen: ein gespeicherter Turmkampf auf einer zu hohen Etage
+  // endete sonst im ersten Nachhol-Tick mit dem Tod und dem Reset auf Etage 1. Regeln s. `migrateTowerRework107`. Idempotent über `version`.
+  if ((state.version ?? 0) < 107) migrateTowerRework107(state);
+
   // State auf die aktuelle Version heben (macht versions-abhängige Migrationen idempotent).
   state.version = SAVE_VERSION;
 
@@ -4352,6 +4427,130 @@ function sanitizePrestigePaid(raw: unknown, content: ContentDB): PrestigePaidLed
   out.raids = ids(r.raids, (id) => (RAID_DIFFICULTIES as readonly string[]).includes(id)) as RaidDifficulty[];
   const ap = finiteIntNonNeg(r.ap, Number.MAX_SAFE_INTEGER, 0);
   out.ap = Math.floor(ap / PRESTIGE_AP_STEP) * PRESTIGE_AP_STEP;
+  return out;
+}
+
+/**
+ * claude:2026-12-05T10:49:22+01:00 — SAVE 106: Härtung von `respecVouchers`. Nur ein Objekt mit drei echten booleschen Feldern bleibt (in fester
+ * Reihenfolge prestige, slayer, acknowledged); alles andere ⇒ null.
+ */
+function sanitizeRespecVouchers(v: unknown): TalentRespecVouchers | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.prestige !== "boolean" || typeof o.slayer !== "boolean" || typeof o.acknowledged !== "boolean") return null;
+  return { prestige: o.prestige, slayer: o.slayer, acknowledged: o.acknowledged };
+}
+
+/**
+ * claude:2026-12-06T11:27:59+01:00 — SAVE 107: Härtung von `towerReworkNotice`. Nur ein Objekt mit drei Ganzzahlen 0..PARAGON_MAX_FLOOR bleibt (in fester
+ * Reihenfolge oldCheckpoint, newCheckpoint, oldBest); alles andere ⇒ null.
+ */
+function sanitizeTowerReworkNotice(v: unknown): TowerReworkNotice | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const floor = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= PARAGON_MAX_FLOOR;
+  if (!floor(o.oldCheckpoint) || !floor(o.newCheckpoint) || !floor(o.oldBest)) return null;
+  return { oldCheckpoint: o.oldCheckpoint, newCheckpoint: o.newCheckpoint, oldBest: o.oldBest };
+}
+
+/**
+ * claude:2026-12-06T11:27:59+01:00 — SAVE 107 (Migration < 107, 1.5 Spieler-Test, Chef 06.12.2026): Turm-Startpunkt entschärfen und den Hinweis hinterlegen.
+ *  - `oldBest` = Maximum aus `paragon.best`, `paragon.checkpoint` und dem höchsten `tally.paragonBest` der Aschesturz-Historie (Rohwerte,
+ *    abgerundet und auf 0..PARAGON_MAX_FLOOR geklemmt; Einträge ohne Bilanz zählen nicht).
+ *  - `paragon.checkpoint` > PARAGON_REWORK_CHECKPOINT_LIMIT ⇒ PARAGON_REWORK_CHECKPOINT_TARGET. `paragon.best` bleibt (Rekord bis zum nächsten Sturz).
+ *  - Ein laufender Turmkampf auf einer Etage > LIMIT endet wie „Verlassen“ (engine `stopCombat`, derselbe Pfad wie der Knopf im Spiel): kein Tod,
+ *    kein Todeszähler, kein Reset auf 0, der (neue) Startpunkt bleibt; weiter geht es per Klick ab Startpunkt + 1.
+ *  - `towerReworkNotice` = { oldCheckpoint, newCheckpoint, oldBest }, wenn `oldBest` > LIMIT, sonst null.
+ * Kein RNG, kein Gegenstand und keine Narbe geht verloren. Die Härtung (best ≥ checkpoint, Ganzzahlen) macht danach sanitizeState.
+ */
+function migrateTowerRework107(state: GameState): void {
+  const floorOf = (v: unknown): number => Math.floor(clampFinite(v, 0, PARAGON_MAX_FLOOR, 0));
+  const paragon = state.paragon && typeof state.paragon === "object" ? state.paragon : undefined;
+  const oldCheckpoint = floorOf(paragon?.checkpoint);
+  let oldBest = Math.max(oldCheckpoint, floorOf(paragon?.best));
+  const history: unknown = state.prestige && typeof state.prestige === "object" ? state.prestige.history : undefined;
+  if (Array.isArray(history)) {
+    for (const rec of history) {
+      const tally = rec && typeof rec === "object" ? (rec as Partial<PrestigeRecord>).tally : undefined;
+      if (tally && typeof tally === "object") oldBest = Math.max(oldBest, floorOf((tally as Partial<PrestigeRunTally>).paragonBest));
+    }
+  }
+  const newCheckpoint = oldCheckpoint > PARAGON_REWORK_CHECKPOINT_LIMIT ? PARAGON_REWORK_CHECKPOINT_TARGET : oldCheckpoint;
+  if (paragon && newCheckpoint !== oldCheckpoint) paragon.checkpoint = newCheckpoint;
+  const cb = state.combat;
+  if (cb && typeof cb.paragonFloor === "number" && cb.paragonFloor > PARAGON_REWORK_CHECKPOINT_LIMIT) stopCombat(state);
+  state.towerReworkNotice = oldBest > PARAGON_REWORK_CHECKPOINT_LIMIT ? { oldCheckpoint, newCheckpoint, oldBest } : null;
+}
+
+/**
+ * claude:2026-12-05T10:49:22+01:00 — SAVE 106 (1.5 P7): Begleiter-Anteil eines Gegner-Status (`StatusEffect.pet`/`ownMs`). Nur an burn/bleed/poison,
+ * Magnitude und Dauern endlich ≥ 0, Stapel ganzzahlig 1..POISON_MAX_STACKS (außer Gift immer 1). Ein ungültiger oder abgelaufener Anteil
+ * fällt weg; dann gilt der Status als gewöhnlicher mit der eigenen Restdauer. Mit Anteil gilt remainingMs = max(ownMs, pet.remainingMs).
+ */
+function sanitizeEnemyEffectShare(e: StatusEffect, rawIn: unknown): StatusEffect {
+  const raw = rawIn && typeof rawIn === "object" ? (rawIn as Partial<StatusEffect>) : undefined;
+  const p = raw?.pet;
+  if (!p || typeof p !== "object" || (e.type !== "burn" && e.type !== "bleed" && e.type !== "poison")) return e;
+  const remainingMs = finiteNonNeg(p.remainingMs, 0);
+  const magnitude = clampFinite(p.magnitude, 0, QTY_HARD_CAP, 0);
+  const ownMs = Math.min(e.remainingMs, finiteNonNeg(raw?.ownMs, 0));
+  if (remainingMs <= 0 || magnitude <= 0) {
+    // Begleiter-Anteil unbrauchbar: nur der eigene Anteil bleibt (ohne ihn ist der Status leer).
+    return { type: e.type, remainingMs: e.magnitude > 0 ? ownMs : 0, magnitude: e.magnitude };
+  }
+  const stacks = e.type === "poison" ? Math.min(POISON_MAX_STACKS, Math.max(1, Math.floor(Number.isFinite(p.stacks) ? p.stacks : 1))) : 1;
+  return {
+    type: e.type,
+    remainingMs: Math.max(ownMs, remainingMs),
+    magnitude: ownMs > 0 ? e.magnitude : 0,
+    ownMs,
+    pet: { magnitude, remainingMs, stacks },
+  };
+}
+
+/** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Härtung von `prestige.forced` (Ort bekannt, Gegner bekannt oder null, Turm-Etage ganzzahlig ≥ 1). null = verwerfen. */
+function sanitizePrestigeForced(raw: unknown, content: ContentDB): PrestigeForced | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.where !== "string" || !(PRESTIGE_FORCED_WHERE as readonly string[]).includes(r.where)) return null;
+  const out: PrestigeForced = {
+    monsterId: typeof r.monsterId === "string" && content.monsters[r.monsterId] ? r.monsterId : null,
+    where: r.where as PrestigeForced["where"],
+  };
+  if (typeof r.placeId === "string" && r.placeId.length > 0 && r.placeId.length <= 64) out.placeId = r.placeId;
+  if (typeof r.floor === "number" && Number.isSafeInteger(r.floor) && r.floor >= 1) out.floor = r.floor;
+  return out;
+}
+
+/** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Härtung von `combat.hardAffixes` (s. Aufrufer). Liefert die gültigen Einträge in Reihenfolge. */
+function sanitizeHardAffixes(raw: unknown): HardAffixRoll[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HardAffixRoll[] = [];
+  const rows = new Set<string>();
+  for (const e of raw) {
+    if (!e || typeof e !== "object" || Array.isArray(e)) continue;
+    const id = (e as Record<string, unknown>).id;
+    if (typeof id !== "string" || !(HARD_AFFIX_IDS as readonly string[]).includes(id)) continue;
+    const row = id === "burning" || id === "venomous" || id === "frosty" ? "element" : id;
+    if (rows.has(row)) continue;
+    // claude:2026-12-05T10:17:08+01:00 — Ausschluss-Paare (höchstens eine Erhaltungs-Eigenschaft, Flink nie mit Vampirisch): der spätere Eintrag fällt weg.
+    if (HARD_AFFIX_EXCLUSIVE_PAIRS.some(([a, b]) => (row === a && rows.has(b)) || (row === b && rows.has(a)))) continue;
+    if (id === "unyielding") {
+      const rawStatuses = (e as Record<string, unknown>).statuses;
+      const statuses: StatusType[] = [];
+      for (const t of Array.isArray(rawStatuses) ? rawStatuses : []) {
+        if (typeof t === "string" && (HARD_AFFIX_UNYIELDING_POOL as readonly string[]).includes(t) && !statuses.includes(t as StatusType)) {
+          statuses.push(t as StatusType);
+        }
+        if (statuses.length >= HARD_AFFIX_UNYIELDING_STATUSES) break;
+      }
+      if (statuses.length === 0) continue;
+      out.push({ id: "unyielding", statuses });
+    } else {
+      out.push({ id: id as HardAffixId });
+    }
+    rows.add(row);
+  }
   return out;
 }
 
@@ -4671,6 +4870,9 @@ export function deserialize(
   const originalVersion = typeof rawVersion === "number" && Number.isFinite(rawVersion) ? rawVersion : 0;
   const rawPrestige = (save.state as { prestige?: unknown }).prestige;
   const hadRespecRecord = !!rawPrestige && typeof rawPrestige === "object" && "respec142" in (rawPrestige as Record<string, unknown>);
+  // claude:2026-12-05T15:27:08+01:00 — SAVE 106 (Review R1): vergibt DIESES Laden die Neuverteilungs-Gutscheine (Migration < 106 ohne Feld im Rohstand)?
+  // Dieselbe Bedingung wie in migrateState, vorher gelesen (die Migration setzt das Feld an Ort und Stelle).
+  const grantsVouchersNow = originalVersion < 106 && !(save.state as { respecVouchers?: unknown }).respecVouchers;
 
   let state: GameState;
   try {
@@ -4876,6 +5078,17 @@ export function deserialize(
   // schon trägt (z. B. ein gehobener Stand mit verfälschter Version), bleibt unberührt; ein zweites Laden desselben Alt-Stands rechnet aus
   // denselben Rohdaten dasselbe. Kein Gegenstand, keine Instanz und keine Narbe geht verloren.
   if (originalVersion < 102 && !hadRespecRecord) applyPrestigeRespec142(state, content, { retro: originalVersion < 99 });
+
+  // ── Neuverteilungs-Gutscheine nach allen Migrationen (SAVE_VERSION 106, Review R1) ──
+  // claude:2026-12-05T15:27:08+01:00 — migrateState vergibt die Gutscheine (< 106) und entscheidet den Hinweis nach den Rängen IM ROHSTAND. Bei einem
+  // Stand < 102 leert die 1.4.2-Rückgabe direkt darüber das Narbenbuch erst danach; der Hinweis zeigte dann auf einen leeren Baum. Deshalb hier,
+  // nach der Rückgabe, dieselbe Regel wie `grantRespecVouchers` erneut: bleibt in keinem der beiden Bücher ein Rang, gilt der Hinweis als
+  // bestätigt. Beide Gutscheine bleiben offen (nichts geht verloren: wer das Narbenbuch neu kauft, kann ihn später einlösen). Nur für Gutscheine
+  // aus DIESEM Laden; ein schon gespeicherter Hinweis-Stand bleibt unberührt. Der Wert kann nur von „offen“ auf „bestätigt“ wechseln
+  // (die Rückgabe entfernt Ränge, sie fügt keine hinzu). Idempotent: ein zweites Laden desselben Rohstands rechnet dasselbe.
+  if (grantsVouchersNow && state.respecVouchers && !state.respecVouchers.acknowledged && grantRespecVouchers(state).acknowledged) {
+    state.respecVouchers.acknowledged = true;
+  }
 
   // ── Begleiter-Spur-Nachzahlung (SAVE_VERSION 103 → 104, Hotfix 1.4.2.2, Chef 06.11.2026) ──
   // claude:2026-11-06T09:37:55+01:00 — Bis 1.4.1 zählte der Pech-Schutz nur Kills im Stil des jeweiligen Begleiters (1.4.2 E10 behob das nur für die Zukunft).

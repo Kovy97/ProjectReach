@@ -680,6 +680,81 @@
   flex: 0 0 auto;
 }
 
+/* claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2 (Räucherhaus Stufe III): Gruppen in der Karten-
+   Rezeptliste. Kopfzeile mit Name und Zähler bzw. Sperrhinweis „ab Stufe III"; gesperrte und
+   unmögliche Rezepte bleiben sichtbar, sind aber nicht klickbar (disabled) und treten zurück. */
+.nh-recipe-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-gap-xs);
+}
+
+.nh-recipe-group + .nh-recipe-group {
+  margin-top: var(--ds-gap-xs);
+}
+
+.nh-recipe-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-gap-sm);
+  padding: 2px var(--ds-gap-xs) 3px;
+  border-bottom: 1px solid var(--ds-border-gold, rgba(216, 184, 112, 0.5));
+  color: var(--ds-gold, #d8b870);
+  font-family: var(--font-head);
+  font-size: var(--ds-fs-xs);
+}
+
+.nh-recipe-group-head > small,
+.nh-recipe-group-head > em {
+  flex: 0 0 auto;
+  font-family: var(--font-body);
+  font-style: normal;
+}
+
+.nh-recipe-group-head > em {
+  color: #d8a24c;
+}
+
+.nh-recipe-group-head.is-locked {
+  color: var(--ds-parch-ink, #e8d8b0);
+  opacity: 0.85;
+}
+
+.nh-recipe-row:disabled {
+  cursor: default;
+}
+
+.nh-recipe-row:disabled:hover {
+  background: rgba(30, 22, 16, 0.55);
+  border-color: var(--ds-border, rgba(50, 36, 20, 0.9));
+}
+
+.nh-recipe-row.is-locked .nh-recipe-icon,
+.nh-recipe-row.is-excluded .nh-recipe-icon,
+.nh-recipe-row.is-locked .nh-recipe-mats,
+.nh-recipe-row.is-excluded .nh-recipe-mats {
+  opacity: 0.6;
+}
+
+.nh-recipe-tag {
+  flex: 0 0 auto;
+  color: #d8a24c;
+  font-size: var(--ds-fs-xs);
+  font-style: normal;
+}
+
+.nh-recipe-row.is-excluded .nh-recipe-tag {
+  color: var(--danger, #d17d70);
+}
+
+.nh-recipe-note {
+  flex: 1 1 100%;
+  padding-left: calc(26px + var(--ds-gap-sm));
+  font-size: var(--ds-fs-xs);
+  line-height: 1.25;
+}
+
 /* Kein „Gesperrtes Lager"-Block mehr (Task #365): New Haven ist ab Spielstart die Heimatbasis,
    der Screen zeigt immer das Bau-Grid — .nh-locked/-title/-body waren damit tote Regeln. */
 
@@ -3287,6 +3362,13 @@
   min-width: 0;
 }
 
+/* claude:2026-12-05T15:50:00+01:00 — 1.5 S1: Mit „Veredelung“-Knopf (Schmelzofen/Räucherhaus) standen zwei Knöpfe nebeneinander in der Aktionsspalte und liefen in die
+   Rangzahl und über den Rand. Bei zwei Knöpfen untereinander statt nebeneinander. */
+.nh-list-row-actions.has-function {
+  grid-auto-flow: row;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
 .nh-list-row .nh-list-row-function {
   min-width: 0;
   min-height: 44px;
@@ -4031,6 +4113,47 @@
 .nh-refinery-note > b { font-size: var(--fs-lg); }
 .nh-refinery-note.is-stalled { border-left-color: #c36c5e; background: rgba(108, 39, 31, 0.16); color: #dc8a7c; }
 .nh-refinery-empty { align-self: center; justify-self: center; }
+
+/* claude:2026-12-05T08:30:46+01:00 — Update 1.5 P2 (Räucherhaus Stufe III): Rezeptgruppen in der
+   Veredelungs-Arbeitsfläche. Kopfzeile im Stil der Register-Kopfzeile (Cinzel, Goldbraun, Trennlinie),
+   Sperrhinweis „ab Stufe III" in Bernstein. Gesperrte/unmögliche Rezepte bleiben voll gerahmt und lesbar,
+   nur Bild und Zutaten treten zurück; die Vorschau rechts zeigt sie trotzdem vollständig. */
+.nh-refinery-group { display: block; }
+.nh-refinery-group + .nh-refinery-group { margin-top: 8px; }
+.nh-refinery-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 5px;
+  padding: 4px 6px 5px;
+  border-bottom: 1px solid rgba(170, 119, 57, 0.38);
+  color: #cfb368;
+  font-family: var(--font-head);
+  font-size: clamp(var(--fs-xs), 1cqw, 16px);
+}
+.nh-refinery-group-head > span { min-width: 0; overflow-wrap: break-word; }
+.nh-refinery-group-head > small { flex: 0 0 auto; color: #a99a74; font: normal var(--fs-xs) var(--font-body); }
+.nh-refinery-group-head > em { flex: 0 0 auto; color: #d8a24c; font: normal var(--fs-xs) var(--font-body); letter-spacing: 0.04em; }
+.nh-refinery-group-head.is-locked { color: #a8986f; border-bottom-color: rgba(181, 138, 60, 0.42); }
+.nh-refinery-group-empty { margin: 0 0 6px; padding: 4px 8px; font-size: var(--fs-xs); }
+.nh-refinery-recipe.is-locked .nh-refinery-recipe-art,
+.nh-refinery-recipe.is-excluded .nh-refinery-recipe-art { opacity: 0.55; filter: saturate(0.6); }
+.nh-refinery-recipe.is-locked .nh-refinery-recipe-copy > span,
+.nh-refinery-recipe.is-excluded .nh-refinery-recipe-copy > span { opacity: 0.7; }
+.nh-refinery-recipe.is-locked .nh-refinery-recipe-copy > strong,
+.nh-refinery-recipe.is-excluded .nh-refinery-recipe-copy > strong { color: #b9ab84; }
+.nh-refinery-recipe > em.nh-refinery-tag.is-locked { color: #d8a24c; }
+.nh-refinery-recipe > em.nh-refinery-tag.is-excluded { color: #d17d70; }
+/* claude:2026-12-05T15:55:00+01:00 — 1.5 S1: Das Stufen-Etikett (oben rechts, absolut) lag bei langen Rezeptnamen (ru/de 1366) über dem Namen; der Textblock rückt darunter. */
+.nh-refinery-recipe:has(> em) .nh-refinery-recipe-copy { padding-top: 1.35em; }
+.nh-refinery-note.is-locked { border-left-color: #b58a3c; background: rgba(110, 78, 28, 0.16); color: #d8b870; }
+/* Mehr-Zutaten-Rezepte (Festmahle: 3–4 Zutaten) — kompakte Kacheln; reicht die Höhe nicht, scrollt
+   die Spalte (safe center: oben wird nie etwas unerreichbar abgeschnitten). */
+.nh-refinery-inputs.is-many { gap: 4px; min-height: 0; overflow-y: auto; align-content: safe center; }
+.nh-refinery-inputs.is-many .nh-refinery-material { grid-template-columns: clamp(30px, 2.8cqw, 42px) minmax(0, 1fr); gap: 6px; padding: 3px 6px; }
+.nh-refinery-inputs.is-many .nh-refinery-material small { display: none; }
 
 .nh-refinery-actions {
   display: grid;

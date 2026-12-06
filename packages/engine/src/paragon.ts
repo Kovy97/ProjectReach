@@ -6,6 +6,7 @@ import type {
   ItemId,
   MonsterDef,
   MonsterId,
+  TowerReworkNotice, // claude:2026-12-06T11:27:59+01:00 — SAVE 107 Turm-Hinweis
 } from "@hearthforge/shared";
 import {
   COMBAT_LOG_MAX,
@@ -30,6 +31,7 @@ import { computeStats } from "./character";
 import { isDungeonUnlocked } from "./dungeon";
 import { addItemOrBank } from "./inventory";
 import { nextFloat, nextInt } from "./rng";
+import { beginHardEncounter, hardmodeDropMult } from "./hardmode"; // claude:2026-12-05T09:16:45+01:00 — Hardmode (Update 1.5)
 import { tryCraftSuffix } from "./suffix";
 
 /**
@@ -249,6 +251,8 @@ export function paragonCombatMonster(state: GameState, content: ContentDB): Mons
 export function startParagonFloor(state: GameState, content: ContentDB): boolean {
   if (!paragonUnlocked(state)) return false;
   if (state.combat.monsterId !== null) return false; // Gate: kein anderer Kampf
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden: solange ein erzwungener Aschesturz aussteht, beginnt kein Kampf (der Tick ruht ohnehin).
+  if (state.prestige?.forced) return false;
   const paragon = (state.paragon ??= defaultParagonState());
   const floor = paragon.checkpoint + 1;
   const monster = paragonScaledMonster(content, floor);
@@ -278,6 +282,8 @@ export function startParagonFloor(state: GameState, content: ContentDB): boolean
     cooldownRemainingMs: state.combat.cooldownRemainingMs,
     lastKill: state.combat.lastKill,
   };
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: jede Etage eine Eigenschaft, jede 10. zwei (Konzept § 2). Normalmodus: kein RNG-Zug.
+  beginHardEncounter(state, monster, "paragon", floor);
   // Ward-Voll-Init wie startCombat (jeder manuelle Kampfstart beginnt mit vollem Spieler-Ward).
   state.character.ward = computeStats(state, content).maxWard;
   return true;
@@ -314,7 +320,8 @@ function rollParagonChest(state: GameState, content: ContentDB, floor: number, i
   const awarded = new Map<ItemId, number>();
   for (const tier of tiers) {
     for (const roll of tier.loot) {
-      if (nextFloat(state.rng) <= roll.chance) {
+      // claude:2026-12-05T09:16:45+01:00 — Hardmode: seltene Truhen-Einträge (Grundchance ≤ 5 %) ×1,5, derselbe Draw; Normalmodus ×1.
+      if (nextFloat(state.rng) <= roll.chance * hardmodeDropMult(state, roll.chance)) {
         let qty = nextInt(state.rng, roll.min, roll.max);
         let instanceMade = 0;
         const suffixChance = roll.suffixChance ?? 0; // explizit-only (Muster Dungeon-Clear-Loot)
@@ -430,6 +437,20 @@ export function paragonStatus(state: GameState): ParagonStatus {
     bestFloor: p.best,
     activeFloor: state.combat.paragonFloor ?? null,
   };
+}
+
+// ── Turm-Hinweis nach dem entschärften Startpunkt (SAVE 107) ──────────────────
+// claude:2026-12-06T11:27:59+01:00 — 1.5 Spieler-Test, Chef 06.12.: die Migration < 107 setzt Startpunkte über PARAGON_REWORK_CHECKPOINT_LIMIT auf
+// PARAGON_REWORK_CHECKPOINT_TARGET und hinterlegt für Stände mit einem Rekord über dem Limit den Hinweis. Die UI zeigt ihn beim ersten Turm-Besuch.
+
+/** Offener Turm-Hinweis (alter/neuer Startpunkt, alter Rekord) oder null. Rein lesend. */
+export function towerReworkNoticePending(state: GameState): TowerReworkNotice | null {
+  return state.towerReworkNotice ?? null;
+}
+
+/** „Verstanden“ am Turm-Hinweis: der Hinweis verschwindet dauerhaft (auch über Aschestürze). Ohne offenen Hinweis ein No-op. */
+export function acknowledgeTowerReworkNotice(state: GameState): void {
+  state.towerReworkNotice = null;
 }
 
 /** Etagen-Vorschau für die UI (Welle P2): Monster + skalierte Stats der Etage. */

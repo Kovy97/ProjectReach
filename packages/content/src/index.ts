@@ -650,7 +650,7 @@ export const content: ContentDB = {
     // Task #303 (L3 Buff-Kategorien): BEWUSST OHNE category (wie minor/greater_healing_potion) — die
     // 2–4-s-HoTs sind Heil-MECHANIK (Auto-Trank), keine Dauer-Buffs; eine Kategorie ließe jede
     // Trank-Heilung einen laufenden Buff verdrängen. Guard: content-integrity.test.ts §4.4.
-    bloodmend_draught: { id: "bloodmend_draught", name: { en: "Bloodmend Draught", de: "Blutheil-Trank" }, type: "consumable", stackable: true, icon: "🧪", value: 220, healAmount: 3, rarity: "common", buff: { durationMs: 4000, bonus: { hpRegenPerSec: 6 } } },
+    bloodmend_draught: { id: "bloodmend_draught", name: { en: "Bloodmend Draught", de: "Blutheil-Trank" }, type: "consumable", stackable: true, icon: "🧪", value: 220, healAmount: 3, rarity: "common", buff: { durationMs: 4000, bonus: { hpRegenPerSec: 14 } } }, // claude:2026-12-05T11:21:52+01:00 — 1.5 Regen (design/1.5/balance-regen.md §6.6): 6 → 14 LP/s, im Auto-Trank-Pfad simuliert (L55, 3 Stile × 2 Builds, 600 s): Verbrauch gleichauf mit duskcap_tonic, 6 LP/s brauchte rund doppelt so viele Tränke
     // consumables-enchantments-spec §2.4: heal 35→39 (leicht unter heal_std@Herb85=39).
     revenant_elixir: { id: "revenant_elixir", name: { en: "Revenant Elixir", de: "Wiedergänger-Elixier" }, type: "consumable", stackable: true, icon: "⚗️", value: 400, healAmount: 39, healPct: 0.24, rarity: "common" }, // Combat-Feel v2 Tabelle B (Herblore L85)
 
@@ -983,7 +983,8 @@ export const content: ContentDB = {
     // red-team #302 (2026-07-09) L1-rollback: hpRegenPerSec 2→0.3 — Task #238 value was a tooltip-
     // rounding workaround (same "ganzzahlig fürs Anzeige" pattern as the 2026-07-05 gear pass), not a
     // real buff; stacked across the Tonika-family it broke the HP-regen-vs-boss-DPS-in envelope (L1).
-    emberroot_tonic:     { id: "emberroot_tonic",     name: { en: "Emberroot Tonic",     de: "Glutwurz-Tonikum"          }, type: "consumable", stackable: true, icon: "🧪", value: 185, rarity: "common", buff: { category: "regeneration", durationMs: 120_000, bonus: { hpRegenPerSec: 0.3 } } },
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 Regeneration (design/1.5/balance-regen.md §6, gemessen): LP-Regeneration 0,3 → 1,0/s.
+    emberroot_tonic:     { id: "emberroot_tonic",     name: { en: "Emberroot Tonic",     de: "Glutwurz-Tonikum"          }, type: "consumable", stackable: true, icon: "🧪", value: 185, rarity: "common", buff: { category: "regeneration", durationMs: 120_000, bonus: { hpRegenPerSec: 1.0 } } },
     // consumables-enchantments-spec §2.4: heal 29→30 (heal_std@Herb70).
     corpse_lily_salve:   { id: "corpse_lily_salve",   name: { en: "Corpse Lily Salve",   de: "Leichenlilien-Salbe"       }, type: "consumable", stackable: true, icon: "💉", healAmount: 30, healPct: 0.23, value: 320, rarity: "rare" }, // Combat-Feel v2 Tabelle B (Herblore ~L70); heiltrank-leiter-und-ausreisser-spec §1.3: healPct 0.22→0.23
     // consumables-enchantments-spec §2.4 (Befund C-Fix): heal 38→46 (Top-Crop-Sink lag UNTER heal_std@Herb95).
@@ -1034,7 +1035,8 @@ export const content: ContentDB = {
     // real buff (maxHp 40 is a deliberate Task #238 balance value and stays).
     // Task #238: maxHp 7.8→40, hpRegenPerSec 0.1→2 (Spiel-weiter hpRegenPerSec-Höchstwert war zuvor
     // 1.2 — 2 ist bewusst darüber, aber nicht um Größenordnungen, um die Skala nicht zu sprengen).
-    tonic_ironbark: { id: "tonic_ironbark", name: { en: "Ironbark Tonic", de: "Eisenrinden-Tonikum" }, type: "consumable", stackable: true, rarity: "superRare", value: 180, buff: { category: "regeneration", durationMs: 90_000, bonus: { maxHp: 40, hpRegenPerSec: 0.1 } } },
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 Regeneration (design/1.5/balance-regen.md §6, gemessen): LP-Regeneration 0,1 → 0,6/s.
+    tonic_ironbark: { id: "tonic_ironbark", name: { en: "Ironbark Tonic", de: "Eisenrinden-Tonikum" }, type: "consumable", stackable: true, rarity: "superRare", value: 180, buff: { category: "regeneration", durationMs: 90_000, bonus: { maxHp: 40, hpRegenPerSec: 0.6 } } },
     // Itemization 2.5: melee/ranged/magicDamage (verboten) → attackIntervalMs (Tempo, stilneutral).
     tonic_warpath: { id: "tonic_warpath", name: { en: "Warpath Tonic", de: "Kriegspfad-Tonikum" }, type: "consumable", stackable: true, rarity: "epic", value: 280, buff: { category: "offense", durationMs: 75_000, bonus: { attackIntervalMs: -600, critChance: 0.10 } } },
     // Itemization 2.5: melee/ranged/magicDamage + accuracy (verboten) → attackIntervalMs (Tempo) + critChance.
@@ -1055,7 +1057,8 @@ export const content: ContentDB = {
     // Task #238: maxHp 10.2→65, hpRegenPerSec 0.2→3 (Top-Sustain-Tonikum der Leiter).
     // red-team #302 (2026-07-09) L1-rollback: hpRegenPerSec 3→0.2 — tooltip-rounding workaround, not a
     // real buff (maxHp 65 is a deliberate Task #238 balance value and stays).
-    panacea_elixir: { id: "panacea_elixir", name: { en: "Panacea Elixir", de: "Panacea-Elixier" }, type: "consumable", stackable: true, rarity: "superRare", curesPoison: true, value: 420, buff: { category: "regeneration", durationMs: 120_000, bonus: { maxHp: 65, hpRegenPerSec: 0.2 } } },
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 Regeneration (design/1.5/balance-regen.md §6, gemessen; ersetzt den Rückbau #302 oben): LP-Regeneration 0,2 → 3,0/s.
+    panacea_elixir: { id: "panacea_elixir", name: { en: "Panacea Elixir", de: "Panacea-Elixier" }, type: "consumable", stackable: true, rarity: "superRare", curesPoison: true, value: 420, buff: { category: "regeneration", durationMs: 120_000, bonus: { maxHp: 65, hpRegenPerSec: 3.0 } } },
 
     // ── Herblore: Skilling-Tonika (gatherXpMult) ─────────────────────
     // balance-fix 2026-07 (Sweep4 P1): gatherXpMult ist ein direkter Multiplikator (buffGatherXpMult
@@ -6095,7 +6098,8 @@ export const content: ContentDB = {
     tonic_emberleaf: {
       id: "tonic_emberleaf", name: { en: "Emberleaf Tonic", de: "Glutblatt-Tonikum" },
       type: "consumable", stackable: true, rarity: "common", value: 65,
-      buff: { category: "regeneration", durationMs: 120_000, bonus: { hpRegenPerSec: 0.2, maxHp: 15 } },
+      // claude:2026-12-05T10:49:22+01:00 — 1.5 Regeneration (design/1.5/balance-regen.md §6, gemessen): LP-Regeneration 0,2 → 0,5/s.
+      buff: { category: "regeneration", durationMs: 120_000, bonus: { hpRegenPerSec: 0.5, maxHp: 15 } },
     },
     tonic_witchlight: {
       id: "tonic_witchlight", name: { en: "Witchlight Tonic", de: "Irrlicht-Tonikum" },
@@ -6138,7 +6142,8 @@ export const content: ContentDB = {
       // #p11 Regel 3 (Chef-Entscheid #11.2): Tank-Identität — con+8 bleibt, dazu LP-Regeneration
       // +1/s (hpRegenPerSec, buff.bonus — kein Trinity-Feld, kein FORBIDDEN_FLAT §4.3). Buff-Dauer
       // 240s→300s (T5-Minimum).
-      buff: { category: "food", durationMs: 300_000, bonus: { hpRegenPerSec: 1 }, modifiers: { con: 8 } },
+      // claude:2026-12-05T10:49:22+01:00 — 1.5 Regeneration (design/1.5/balance-regen.md §6, gemessen; Chef „Risotto 2,0“): LP-Regeneration 1 → 2/s.
+      buff: { category: "food", durationMs: 300_000, bonus: { hpRegenPerSec: 2 }, modifiers: { con: 8 } },
     },
 
     // — Combat-Drop → Leatherworking/Herblore/Runecrafting Outputs —
@@ -17408,8 +17413,10 @@ export const content: ContentDB = {
     { id: "ach_paragon_floor_25", name: { en: "Sky's Edge", de: "Am Rand des Himmels" }, description: { en: "Reach floor 25 of the Paragon Spire.", de: "Erreiche Etage 25 des Paragonturms." }, icon: "🗼", category: "combat", rarity: "legendary", condition: { type: "paragon_floor", count: 25 } },
     { id: "ach_paragon_floor_30", name: { en: "Beyond the Ash-Sky", de: "Jenseits des Aschehimmels" }, description: { en: "Reach floor 30 of the Paragon Spire.", de: "Erreiche Etage 30 des Paragonturms." }, icon: "🗼", category: "combat", rarity: "legendary", condition: { type: "paragon_floor", count: 30 } },
     // codex:2026-10-17T12:30:00+02:00 — 1.3.0 E4: Meilensteine zu den neuen Truhenstufen 50/100 (intern, kein Steam).
-    { id: "ach_paragon_floor_50", name: { en: "Higher Than Birds Fly", de: "Höher, als Vögel fliegen" }, description: { en: "Reach floor 50 of the Paragon Spire.", de: "Erreiche Etage 50 des Paragonturms." }, icon: "🗼", category: "combat", rarity: "legendary", condition: { type: "paragon_floor", count: 50 } },
-    { id: "ach_paragon_floor_100", name: { en: "The Hundredth Floor", de: "Die hundertste Etage" }, description: { en: "Reach floor 100 of the Paragon Spire.", de: "Erreiche Etage 100 des Paragonturms." }, icon: "🗼", category: "combat", rarity: "legendary", condition: { type: "paragon_floor", count: 100 } },
+    // claude:2026-12-05T12:17:05+01:00 — 1.5 Rebalancing E-P1 (A′): Schwelle 50 → 35 (ID bleibt, Spielstände/Steam)
+    { id: "ach_paragon_floor_50", name: { en: "Higher Than Birds Fly", de: "Höher, als Vögel fliegen" }, description: { en: "Reach floor 35 of the Paragon Spire.", de: "Erreiche Etage 35 des Paragonturms." }, icon: "🗼", category: "combat", rarity: "legendary", condition: { type: "paragon_floor", count: 35 } },
+    // claude:2026-12-05T12:17:05+01:00 — 1.5 Rebalancing E-P1 (A′): Schwelle 100 → 40 (ID bleibt)
+    { id: "ach_paragon_floor_100", name: { en: "The Fortieth Floor", de: "Die vierzigste Etage" }, description: { en: "Reach floor 40 of the Paragon Spire.", de: "Erreiche Etage 40 des Paragonturms." }, icon: "🗼", category: "combat", rarity: "legendary", condition: { type: "paragon_floor", count: 40 } },
 
     // -- Combat: Tode (versteckt, Audit § 2.6) --
     { id: "ach_deaths_1", name: { en: "Ash to Ash", de: "Asche zu Asche" }, description: { en: "Fall in battle for the first time.", de: "Falle zum ersten Mal im Kampf." }, category: "combat", rarity: "common", hidden: true, condition: { type: "deaths", count: 1 } },
@@ -18012,6 +18019,9 @@ export const content: ContentDB = {
       // calibration.md). codex:2026-10-17T14:05:00+02:00 — erste Stufe 30 → 25 vorgezogen
       // (Koordinator): E25 ist die erste Boss-Etage hinter der E20-Truhe und damit die erreichbare
       // Kante; 50/100 bleiben Prestige-Horizont, kein Farm-Pfad.
+      // claude:2026-12-06T11:27:59+01:00 — 1.5 Spieler-Test, Chef 06.12.: seit 1.5 (Begleiter-Schaden am eigenen Treffer) endet der
+      // Turm realistisch bei ~35–45. Stufen jetzt E25 / E40 (1.5 Rebalancing E-P1) / E50 (vorher E100, Beute unverändert);
+      // E50 ist der neue Prestige-Horizont, kein Farm-Pfad.
       {
         minFloor: 25,
         loot: [
@@ -18025,7 +18035,7 @@ export const content: ContentDB = {
         ],
       },
       {
-        minFloor: 50,
+        minFloor: 40, // claude:2026-12-05T12:17:05+01:00 — 1.5 Rebalancing E-P1: Stufe E50 → E40 (Beute unverändert)
         loot: [
           { itemId: "idol_heart", chance: 1.0, min: 1, max: 1 },
           { itemId: "onyx", chance: 1.0, min: 2, max: 3 },
@@ -18036,7 +18046,7 @@ export const content: ContentDB = {
         ],
       },
       {
-        minFloor: 100,
+        minFloor: 50, // claude:2026-12-06T11:27:59+01:00 — 1.5 Spieler-Test, Chef 06.12.: Stufe E100 → E50 (Beute unverändert)
         loot: [
           { itemId: "idol_heart", chance: 1.0, min: 2, max: 3 },
           { itemId: "soulopal", chance: 1.0, min: 4, max: 8 },
@@ -20570,8 +20580,11 @@ export const content: ContentDB = {
   // Kampf-Fähigkeit (`combatAbility`) und seine Kampf-Rolle (`role`, Rollen-Abzeichen). Echo: jeder
   // besessene, nicht ausgerüstete Begleiter wirkt mit 25 % seiner Fertigkeit (engine/pets.ts). IDs,
   // Bilder und Drop-Chancen bleiben, einzige Ausnahme Chitinpanzer 1/105.000 → 1/80.000.
-  // DoT-Kinds: value = Bruch enemy.maxHp PRO SEKUNDE (#276 §5.1). Werte gedeckelt (PET_ABILITY_CAP /
-  // PET_SKILL_EFFECT_CAP). source.kind "skill" → Drop pro Aktion des Skills; "combat" → Drop pro Kill.
+  // claude:2026-12-05T10:49:22+01:00 — 1.5 Begleiter-Umbau (Variante A, Chef E1): Schadens-Fähigkeiten rechnen nicht mehr von den
+  // Gegner-LP. `value` ist ein Koeffizient × dein Durchschnittstreffer H (shared `petAverageHit`; Krit-Arten × Krit-Treffer
+  // `petCritHit`); DoT-Kinds: Koeffizient × H je Sekunde (und Gift-Stapel). `lifestealBurst` heilt über `healValue` (Bruch max. LP).
+  // Werte aus design/1.5/balance-pets.md §4, in P7 auf Rüstung/Krit abgeglichen (Ziel ~20 % Anteil am Gesamtschaden).
+  // Werte gedeckelt (PET_ABILITY_CAP / PET_SKILL_EFFECT_CAP). source.kind "skill" → Drop pro Aktion des Skills; "combat" → Drop pro Kill.
   pets: {
     // ── Sammel-/Gather-Skills ────────────────────────────────────────────────
     rotbark: {
@@ -20607,7 +20620,8 @@ export const content: ContentDB = {
         kind: "burstDamage",
         name: { en: "Rock Bite", de: "Felsbiss" },
         intervalMs: 4000,
-        value: 0.08,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.39,
       },
       role: "damage",
       source: { kind: "skill", skill: "mining" },
@@ -20628,7 +20642,8 @@ export const content: ContentDB = {
         kind: "currentHpStrike",
         name: { en: "Undertow", de: "Sog" },
         intervalMs: 4000,
-        value: 0.16,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.74,
       },
       role: "damage",
       source: { kind: "skill", skill: "fishing" },
@@ -20651,7 +20666,8 @@ export const content: ContentDB = {
         name: { en: "Blight Bloom", de: "Fäulnisblüte" },
         intervalMs: 5000,
         status: "poison",
-        value: 0.0065,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.02, // claude:2026-12-05T12:17:05+01:00 — 1.5 Rebalancing B1: 0,014 → 0,02 (Deckel delayedDot 0,02)
       },
       role: "damage",
       source: { kind: "skill", skill: "farming" },
@@ -20717,7 +20733,8 @@ export const content: ContentDB = {
         kind: "emberBrand",
         name: { en: "Slag Spatter", de: "Schlackenspritzer" },
         intervalMs: 4000,
-        value: 0.012,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.042,
         durationMs: 5000,
       },
       role: "damage",
@@ -20761,7 +20778,8 @@ export const content: ContentDB = {
         kind: "multiHit",
         name: { en: "Quill Hail", de: "Federhagel" },
         intervalMs: 4500,
-        value: 0.03,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.15,
       },
       role: "damage",
       source: { kind: "skill", skill: "leatherworking" },
@@ -20804,7 +20822,8 @@ export const content: ContentDB = {
         kind: "guaranteedCrit",
         name: { en: "Prismatic Lance", de: "Prismenlanze" },
         intervalMs: 4500,
-        value: 0.09,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.28,
       },
       role: "damage",
       source: { kind: "skill", skill: "jewelcrafting" },
@@ -20847,7 +20866,8 @@ export const content: ContentDB = {
         kind: "cripplingPoison",
         name: { en: "Numbing Venom", de: "Lähmgift" },
         intervalMs: 5000,
-        value: 0.0133,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.1,
       },
       role: "control",
       source: { kind: "skill", skill: "herblore" },
@@ -20892,7 +20912,8 @@ export const content: ContentDB = {
         kind: "executeBleed",
         name: { en: "Rend", de: "Reißen" },
         intervalMs: 4500,
-        value: 0.020,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.065,
       },
       role: "damage",
       source: { kind: "combat", style: "ranged" },
@@ -20955,7 +20976,8 @@ export const content: ContentDB = {
         kind: "armorPierceHit",
         name: { en: "Death Dive", de: "Sturzflug" },
         intervalMs: 4500,
-        value: 0.09,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.29,
       },
       role: "damage",
       source: { kind: "combat", style: "ranged" },
@@ -20975,8 +20997,9 @@ export const content: ContentDB = {
         kind: "emberDetonate",
         name: { en: "Spark Rain", de: "Funkenregen" },
         intervalMs: 6000,
-        value: 0.035,
-        burnValue: 0.006,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.17,
+        burnValue: 0.029,
       },
       role: "damage",
       source: { kind: "combat", style: "magic" },
@@ -21018,7 +21041,9 @@ export const content: ContentDB = {
         kind: "lifestealBurst",
         name: { en: "Feast of the Fallen", de: "Mahl der Gefallenen" },
         intervalMs: 5000,
-        value: 0.035,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.48,
+        healValue: 0.035,
       },
       role: "protection",
       source: { kind: "combat", style: "magic" },
@@ -21040,7 +21065,8 @@ export const content: ContentDB = {
         kind: "crippleStrike",
         name: { en: "Booted Strike", de: "Gestiefelter Hieb" },
         intervalMs: 6000,
-        value: 0.05,
+        // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A: Koeffizient × dein Durchschnittstreffer (design/1.5/balance-pets.md §4, P7-Abgleich)
+        value: 0.37,
       },
       role: "control",
       // Drop je FANG (engine/hunting.ts grantCatch, Schritt 6 der RNG-Reihenfolge), nicht je Aktion.

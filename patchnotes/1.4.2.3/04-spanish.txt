@@ -1,0 +1,5 @@
+=== TITEL ===
+Grim Reach 1.4.2.3 - Hotfix
+
+=== TEXT (BBCode) ===
+[p]Cazadores,[/p][p]dos correcciones más a partir de vuestros informes:[/p][list][*][p][b]Daño de los compañeros:[/b] los compañeros que infligen una parte de los PV del enemigo ya no crecen sin límite. Ahora cuentan como mucho 150× tu golpe más alto como PV del enemigo. Contra la mayoría de los enemigos no cambia nada. En La Torre del Paragón y contra los jefes de banda más duros, ahora es tu propio daño el que marca el límite, así que tu equipo vuelve a importar. Tu progreso en la torre y todo lo que ganaste allí se queda contigo. Más adelante llegará una revisión más grande de los compañeros.[/p][/*][*][p][b]Hachas:[/b] las hachas son arma y herramienta a la vez, por eso pedían Ataque. Como herramienta de Tala, ahora basta con el mismo nivel en Tala: un hacha que pide Ataque 60 también funciona con Tala 60. Para luchar con ella sigues necesitando Ataque.[/p][/*][/list][p][b]Gracias por cada informe. ¡Seguid enviándolos![/b][/p]

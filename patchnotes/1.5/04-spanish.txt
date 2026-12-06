@@ -1,0 +1,66 @@
+=== TITEL ===
+Grim Reach 1.5 - Ligado a la Ceniza
+
+=== TEXT (BBCode) ===
+[p]Cazadores,[/p][p]la 1.5 trae lo que muchos de vosotros habéis pedido de una forma u otra: un desafío de verdad. El Modo Difícil hace más duro a cada enemigo, le da rasgos peligrosos y te lo compensa con mejor botín, y con Ligado a la Ceniza cada muerte cuenta. Además, hemos rehecho la forma en que los compañeros hacen daño, hemos reequilibrado el endgame en torno a ello y hemos repasado una larga lista de vuestros informes.[/p][hr][/hr][p]
+[/p][h1]Modo Difícil[/h1][p]
+[/p][list][*][p][b]Elige tu camino.[/b] Al crear un personaje y después de cada Caída de Ceniza, ahora eliges el modo de tu próxima partida: [b]Normal[/b] o [b]Modo Difícil[/b]. Puedes cambiar con cada Caída de Ceniza. Los personajes existentes siguen en modo Normal y para ellos no cambia nada.
+[/p][/*][*][p][b]Enemigos más fuertes.[/b] En el Modo Difícil, los enemigos tienen un 60 % más de vida, causan un 35 % más de daño y aciertan un 15 % mejor. Esto vale en todas partes: zonas, élites, tareas de Slayer, mazmorras, incursiones y la Torre Paragon. Las incursiones suben de forma más suave, con un 40 % más de vida y un 25 % más de daño.
+[/p][/*][*][p][b]Rasgos de los enemigos.[/b] Cerca del 35 % de los enemigos comunes tiene un rasgo, y los élites, los jefes de mazmorra y los jefes de incursión siempre lo tienen. Hay 11 rasgos: [b]Vampírico, Regenerador, Blindado, Veloz, Frenético, Aplastante, Ardiente, Venenoso, Gélido, Velado[/b] e [b]Inquebrantable[/b]. Pasa el ratón sobre un rasgo en combate para ver exactamente qué hace. Los rasgos se combinan de forma que ningún enemigo sea invencible.
+[/p][/*][*][p][b]Mejores recompensas.[/b] Los botines raros con una probabilidad base del 5 % o menos caen un 50 % más a menudo. Las listas de botín muestran la probabilidad aumentada en naranja. Una Caída de Ceniza al final de una partida en Modo Difícil da un 25 % más de cicatrices. La XP y el oro no cambian.
+[/p][/*][*][p][b]Ligado a la Ceniza (opcional).[/b] ¿Quieres jugarte todavía más? Marca [b]Ligado a la Ceniza[/b] al elegir tu modo, tanto en Normal como en Modo Difícil. Entonces cada muerte termina tu partida y fuerza una Caída de Ceniza con tu progreso actual, y después eliges el modo de tu próxima partida. No pierdes nada más de lo que una Caída de Ceniza se lleva normalmente. Mientras no se cumplan los requisitos del Altar de los Fragmentos, una Caída de Ceniza forzada y temprana solo da cicatrices por el progreso real, sin la cantidad base ni las cicatrices de oro, así que morir a propósito no sale a cuenta. El juego te avisa antes de pasos arriesgados como las incursiones, la Torre Paragon y el ascenso automático en la torre. Ligado a la Ceniza está pensado para jugadores con experiencia, y la casilla empieza desmarcada cada vez que eliges, para que siempre decidas de nuevo.
+[/p][/*][*][p]Tu modo actual aparece en la hoja de personaje y en la barra superior, y el historial de tus Caídas de Ceniza recuerda el modo de cada partida. En Modo Difícil, las tarjetas de mazmorra te recuerdan que los enemigos son mucho más fuertes que el nivel recomendado.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Compañeros renovados[/h1][p]
+Los compañeros debían apoyarte, no llevarte a cuestas. Sus habilidades quitaban una parte de la vida del enemigo, lo que les permitía hacer mucho más daño que tú en los combates largos, en las incursiones y en la Torre Paragon. Eso cambia ahora.
+[/p][list][*][p][b]El daño de los compañeros ahora crece con el tuyo.[/b] Cada habilidad de daño inflige un múltiplo de tu golpe medio. Un mejor equipo también fortalece a tu compañero. De media, un compañero aporta ahora alrededor de una quinta parte de tu daño total.
+[/p][/*][*][p][b]Cada habilidad tiene su propio carácter.[/b] La armadura enemiga ahora reduce los golpes de los compañeros, salvo en las habilidades perforantes, que la ignoran. Las habilidades críticas golpean con tu propio golpe crítico. El texto de la habilidad muestra el daño actual según tus estadísticas, y el registro de combate muestra el daño que ha hecho cada habilidad.
+[/p][/*][*][p][b]Interacciones más justas.[/b] El veneno de los compañeros tiene sus propias acumulaciones y ya no alimenta los efectos de plaga de tu equipo. Las bonificaciones de daño que ya llevas dejan de contar dos veces en el daño periódico de los compañeros. Osario te sigue curando la misma cantidad que antes.
+[/p][/*][*][p][b]Redistribución gratuita.[/b] Cada personaje existente recibe una redistribución gratuita para el [b]Libro de las Cicatrices[/b] y otra para el [b]Libro del Slayer[/b]. Recuperas cada punto y lo repartes de nuevo, o conservas tus rangos. Un aviso en el Altar de los Fragmentos explica el cambio.
+[/p][/*][/list][p]
+[/p][h2]Qué significa esto para el endgame[/h2][p]
+[/p][list][*][p][b]Torre Paragon:[/b] los compañeros ya no llevan las ascensiones hasta los cientos de pisos. Las builds fuertes llegan ahora más o menos a los pisos 30 a 40. Si subiste mucho más alto, sabemos que duele. Esos pisos venían de compañeros mucho más fuertes de lo previsto, así que las recompensas de la torre bajan ahora hasta donde termina la subida:
+[/p][/*][*][p][b]Cicatrices de la torre:[/b] 1 cicatriz cada 4 pisos en lugar de cada 10, así que las 10 cicatrices completas llegan ya en el piso 40.
+[/p][/*][*][p][b]Cofres de la torre:[/b] los niveles de cofre de los pisos 50 y 100 empiezan ahora en los pisos 40 y 50, con el mismo botín.
+[/p][/*][*][p][b]Logros:[/b] los logros de los pisos 50 y 100 piden ahora los pisos [b]35[/b] y [b]40[/b]. Los logros ya desbloqueados siguen desbloqueados.
+[/p][/*][*][p][b]Récord y piso guardado:[/b] tu récord de la torre se mantiene. Si tu piso guardado está por encima del 40, pasa al piso 30, para que no entres directo en un combate que no puedes ganar. Si subiste más allá del piso 40, un aviso te lo explica todo la primera vez que entres en la torre después de la actualización.
+[/p][/*][*][p][b]Incursiones:[/b] Gobkha'raz en Mítico inflige menos daño, así que los tres estilos de combate pueden completar la incursión en el tiempo previsto sin depender de un compañero de daño.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Amortiguación de impactos para cuerpo a cuerpo y a distancia[/h1][p]
+En el endgame, los magos sobrevivían a combates que las builds de daño cuerpo a cuerpo y a distancia no aguantaban, porque su guarda absorbía los golpes más fuertes. En lugar de debilitar a los magos, el cuerpo a cuerpo y la distancia reciben ahora su propia protección.
+[/p][list][*][p][b]Amortiguación de impactos:[/b] las placas y el cuero ahora amortiguan los golpes fuertes. La parte de un golpe enemigo que supera el 10 % de tu vida máxima se reduce un 16 % por cada pieza de placas y un 14 % por cada pieza de cuero que lleves en la cabeza, el pecho, las piernas, las manos y los pies, hasta un 80 %.
+[/p][/*][*][p]No se aplica con un arma mágica ni con un escudo en la mano secundaria, porque los escudos ya bloquean. Los magos no cambian.
+[/p][/*][*][p]Las builds de daño cuerpo a cuerpo y a distancia sobreviven ahora a las mazmorras más duras, a los élites, a los jefes de mundo, a los pisos altos de la Torre del Slayer y a la incursión en Mítico, y todos los estilos de combate pueden completar la incursión en Heroico en Modo Difícil. Encontrarás tu Amortiguación de impactos en tus estadísticas de combate y en los tooltips de las armaduras.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Regeneración más fuerte[/h1][p]
+Los efectos de regeneración curaban menos en toda su duración que un solo pescado. Ahora sí cuentan:
+[/p][list][*][p][b]Tónico de hoja de brasas[/b] 0,2 → 0,5 de vida por segundo, [b]Tónico de raíz de brasas[/b] 0,3 → 1, [b]Tónico de corteza de hierro[/b] 0,1 → 0,6 (su bonificación a la vida máxima se mantiene), [b]Elixir panacea[/b] 0,2 → 3.
+[/p][/*][*][p][b]Risotto de sombrerete estelar[/b] 1 → 2 de vida por segundo, [b]Brebaje restaña-sangre[/b] 6 → 14.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]De vuestros informes[/h1][p]
+[/p][list][*][p][b]Tooltips de efectos de estado.[/b] Pasa el ratón sobre una quemadura, un veneno, una escarcha u otro efecto de un enemigo para ver su daño por segundo, el total durante el tiempo restante, las acumulaciones y la duración.
+[/p][/*][*][p][b]El Ahumadero de nivel III lo cocina todo.[/b] En el nivel III, el Ahumadero procesa ahora los cuatro grupos de cocina, incluidos Guisos y banquetes y Cultivos y repostería: 50 recetas en lugar de 31. Los platos elaborados tardan más, así que el Ahumadero completa menos ciclos de ellos por hora. Pasa el ratón sobre la producción para ver el ritmo.
+[/p][/*][*][p][b]Mira el botín antes de farmear.[/b] El bestiario, las vistas previas de mazmorra y las cartas de habilidad muestran lo que puede caer, con sus probabilidades. Verde significa que ya puedes usar el objeto, rojo que tu nivel aún es demasiado bajo, y los objetos que nunca has encontrado aparecen marcados.
+[/p][/*][*][p][b]Las cartas de habilidad cuentan tu almacén.[/b] El número de arriba a la izquierda suma ahora tu inventario, tu banco y tu almacén. Pasa el ratón por encima para ver el desglose.
+[/p][/*][*][p][b]El Altar de los Fragmentos desde el principio.[/b] El Altar de los Fragmentos es visible desde el inicio y siempre muestra cuántas cicatrices te daría una Caída de Ceniza ahora mismo, incluso antes de desbloquearlo.
+[/p][/*][*][p][b]La ventana recuerda dónde la dejaste.[/b] En modo ventana, el juego se vuelve a abrir en el mismo monitor, con el mismo tamaño y en la misma posición, y maximizado si lo dejaste así. Si ese monitor ya no está, se abre en tu pantalla principal como antes.
+[/p][/*][*][p][b]Hachas como herramientas.[/b] Las hachas pedían Ataque incluso cuando se usaban para talar. Ahora basta con el mismo nivel en Tala para usar una como herramienta. Para luchar con ella sigues necesitando Ataque.
+[/p][/*][*][p][b]Aviso de la pista de compañero.[/b] Cuando la pista está llena pero luchas con un estilo distinto del que necesita el compañero, la página de compañeros te indica ahora que cambies de estilo.
+[/p][/*][*][p][b]Textos que faltaban.[/b] Una nueva comprobación automática detecta, antes de publicar una actualización, los textos que aparecerían como claves en bruto, como pasó con la Caja del Taller.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[/p][h1]Correcciones[/h1][p]
+[/p][list][*][p]La ventana del campeón ahora aparece por defecto abajo a la derecha y se mantiene plegada durante los combates, así que ya no tapa «Terminar combate» ni otros botones.
+[/p][/*][*][p]El registro de combate ahora muestra varias líneas a 1366x768 en lugar de quedarse en una franja vacía.
+[/p][/*][*][p]En las tarjetas de monstruo, la etiqueta de los enemigos a los que superas con claridad ahora dice «Fácil».
+[/p][/*][*][p]Al abrir una zona, ahora empiezas arriba y no a mitad de su lista de enemigos.
+[/p][/*][*][p]«Contiene el objetivo de la tarea» y la insignia «Élite» ya no se solapan en las tarjetas de zona.
+[/p][/*][*][p]El Ahumadero ya no dice que todos los ingredientes están disponibles en recetas de las que no tienes existencias.
+[/p][/*][*][p]Muchas correcciones menores de diseño a 1366x768, de formatos numéricos y de textos en todos los idiomas.
+[/p][/*][/list][p]
+[/p][hr][/hr][p]
+[b]Gracias por cada informe. ¡Seguid enviándolos![/b][/p]

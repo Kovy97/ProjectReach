@@ -15,6 +15,7 @@ import {
   switchToNextCrop,
   uprootPlot,
 } from "@hearthforge/engine";
+import { prestigeRegularCount } from "@hearthforge/shared"; // claude:2026-12-05T11:38:55+01:00
 import type { FarmPlot, GameState } from "@hearthforge/shared";
 import { FARM_PLOT_SLOTS, MAX_FARM_PLOTS, PLOT_UNLOCK, plotsUnlocked } from "@hearthforge/shared";
 import { useGameState } from "../game/GameContext";
@@ -606,7 +607,7 @@ export function FarmPage(): JSX.Element {
   const unlocked = farmPlotsUnlocked(state, content);
   const talentPlots = Math.max(0, unlocked - plotsUnlocked(level));
   // Die drei Talent-Plätze zeigen wir erst, wenn das Narbenbuch erreichbar ist (Aschesturz gemacht oder Rang vorhanden).
-  const plotSlotsShown = talentPlots > 0 || (state.prestige?.count ?? 0) > 0 ? FARM_PLOT_SLOTS : MAX_FARM_PLOTS;
+  const plotSlotsShown = talentPlots > 0 || prestigeRegularCount(state) > 0 ? FARM_PLOT_SLOTS : MAX_FARM_PLOTS;
   const skill = content.skills["farming"];
   const cropCount = Object.keys(content.crops ?? {}).length;
 

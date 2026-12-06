@@ -2,7 +2,7 @@ import { SkillEventChip } from "./components/SkillEventChip"; // claude:2026-10-
 import { EstatesNote, IdleOrEstates } from "./components/EstatesNote"; // claude:2026-10-23T19:10:00+02:00 — Ländereien (1.4.0)
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { content } from "@hearthforge/content";
-import { combatLevel, computeStats, dungeonRunProgress, effectiveActionDurationMs, effectiveCapacity, levelFromXp, stopCombat, usedCapacityUnits, xpForLevel } from "@hearthforge/engine";
+import { combatLevel, computeStats, dungeonRunProgress, effectiveActionDurationMs, effectiveCombatMonster, effectiveCapacity, levelFromXp, stopCombat, usedCapacityUnits, xpForLevel } from "@hearthforge/engine";
 import type { GameState, SkillId } from "@hearthforge/shared";
 import { activeStanceMods, TAVERN_ENABLED } from "@hearthforge/shared";
 import { computeActionRate, formatEta } from "./util/actionRate";
@@ -84,6 +84,8 @@ import { HuntingPage } from "./pages/HuntingPage";
 import { SlayerPage } from "./pages/SlayerPage";
 import { PrestigePage } from "./pages/PrestigePage"; // claude:2026-10-18T14:00:00+02:00 — Scherbenaltar
 import { AscendAwakening } from "./components/AscendAwakening";
+import { RunModeBadge } from "./components/RunModeBadge";
+import { ForcedAscendScreen } from "./components/ForcedAscendScreen"; // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): erzwungener Aschesturz
 import { EnchantingPage } from "./pages/EnchantingPage";
 import { MailPage } from "./pages/MailPage";
 import { NewHavenPage } from "./pages/NewHavenPage";
@@ -159,7 +161,7 @@ function PageContent({
     case "newhaven":
       return <NewHavenPage onNavigate={onNavigate} />;
     case "prestige":
-      return <PrestigePage />; // claude:2026-10-18T14:00:00+02:00
+      return <PrestigePage onNavigate={onNavigate} />; // claude:2026-10-18T14:00:00+02:00 · claude:2026-12-05T11:37:20+01:00 — onNavigate für den Begleiter-Hinweis (1.5)
     case "tavern":
       // Release-Schalter: ohne Taverne landet die (unerreichbare) Route auf New Haven.
       return TAVERN_ENABLED ? <TavernPage onNavigate={onNavigate} /> : <NewHavenPage onNavigate={onNavigate} />;
@@ -461,7 +463,7 @@ function HeaderCharacterInfo(): JSX.Element {
     // claude:2026-10-17T11:30:00+02:00 — Zelle der kompakten Statusleiste (hs-*); breit zweizeilig,
     // schmal einzeilig (Name · Kampf-Lv · Ges.-Lv), gesteuert per Container-Query in chrome.css.
     <div className="hs-cell hs-id">
-      <span className="hs-name">{name}</span>
+      <span className="hs-name">{name}<RunModeBadge size="sm" /></span> {/* claude:2026-12-05T11:38:55+01:00 — Hardmode/Aschegebunden (1.5) */}
       <span className="hs-levels">
         {/* Beschriftung als eigener Span: wird es eng (schmaler Kopf + Slayer-Auftrag), bleiben
             Symbol + Zahl stehen und der Text wandert in den Tooltip. */}
@@ -546,7 +548,7 @@ function GameStats({
   // Activity label
   let activity: JSX.Element;
   if (inCombat) {
-    const m = content.monsters[monsterId!];
+    const m = effectiveCombatMonster(state, content) ?? content.monsters[monsterId!]; // claude:2026-12-05T11:20:00+01:00 — Hardmode (1.5): LP-Leiste gegen die effektive Instanz (Hardmode-LP, Elite, Turm, Raid)
     // Chef-Fix (Kampf-Titelzeile): die HP-Übersicht saß vorher als eigene Zeile ÜBER dieser
     // Aktivitäts-Zeile — im Kampf brauchte .game-stats dadurch 3 Zeilen statt der sonst üblichen
     // 2 (Aktivität + Bags/Gold/Slayer/Stop), was die Title-Bar im Kampf höher hielt, als sie sein
@@ -1075,6 +1077,8 @@ function MainLayout(): JSX.Element {
       <ChampionDefeatCeremony />
       <ApMilestoneCeremony />
       <DeathPopup />
+      {/* claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): nicht wegklickbarer Bildschirm, solange ein erzwungener Aschesturz aussteht (Aschegebunden). */}
+      <ForcedAscendScreen />
       {/* claude:2026-10-18T14:00:00+02:00 — Erwachens-Text nach dem Aschesturz (Zustand in GameContext, überlebt den Remount). */}
       <AscendAwakening />
       <StalematePopup />

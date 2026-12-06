@@ -39,6 +39,12 @@ export function formatStat(n: number): string {
  * Floats (+8.400000000000091); unter 10 bleibt höchstens EINE Nachkommastelle, ab 10 ganzzahlig.
  * Trennzeichen folgt der Spielsprache. Ändert nie den Wert, nur die Anzeige.
  */
+/** claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: Affix-Zahlen unter 1 zeigten „0“. Unter 1 → 2, unter 10 → 1, sonst 0 Nachkommastellen (Spielsprache). */
+export function formatSmallStat(n: number): string {
+  const a = Math.abs(n);
+  return n.toLocaleString(formatLocale, { maximumFractionDigits: a < 1 ? 2 : a < 10 ? 1 : 0 });
+}
+
 export function formatGain(n: number): string {
   return n.toLocaleString(formatLocale, { maximumFractionDigits: Math.abs(n) < 10 ? 1 : 0 });
 }

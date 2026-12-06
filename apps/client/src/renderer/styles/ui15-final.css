@@ -1,0 +1,32 @@
+/* claude:2026-12-06T12:57:18+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Korrekturen für den Classic-Stil und den Altar. classic-chrome.css ist GENERIERT
+   (ui-audit/gen-classic-chrome.py) und bleibt unangetastet; die Regeln hier liegen mit gleicher Spezifität danach. */
+
+/* Kopfleiste (Classic): Abzeichen "HARD MODE | ASHBOUND" wurden vom overflow:hidden der Charakter-Info abgeschnitten.
+   Kompakter und mit Umbruch als Rückfall. */
+:root[data-ui-style="classic"] .header-charinfo .run-badge-wrap {
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-left: 0;
+  gap: 3px;
+  row-gap: 2px;
+}
+:root[data-ui-style="classic"] .header-charinfo .run-badge-wrap .run-badge {
+  padding: 0 4px 1px;
+  letter-spacing: 0;
+  font-size: 11px;
+}
+
+/* Kampf (Classic, Slayer-Auftrag aktiv): der rechte Block (Slots, Gold, Kampf beenden) lief nach links in den Slayer-Chip.
+   Spaltenminimum folgt dem Inhalt statt einer festen Breite. */
+:root[data-ui-style="classic"] #root .content-header--quiet-citadel .content-header-row:has(.game-stats--has-slayer) {
+  grid-template-columns:
+    minmax(calc(120px * var(--tb-scale)), 0.55fr)
+    minmax(calc(260px * var(--tb-scale)), 1.9fr)
+    minmax(calc(150px * var(--tb-scale)), 0.75fr)
+    minmax(min-content, 0.68fr);
+}
+
+/* Altar: Kartenraster der Narbenquellen breiter, damit lange Titel (de: "Begleiter", "Erfolgspunkte") nicht mitten im Wort brechen. */
+.prestige-src-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}

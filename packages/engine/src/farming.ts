@@ -16,7 +16,8 @@ import { talentEffect } from "./talents"; // claude:2026-10-30T18:42:00+01:00 �
 // Passives Plot-/Farming-System (design/skills/farming-plots-plan.md).
 //
 // Plots reifen gegen die deterministische Sim-Uhr `state.elapsedMs` (Anti-Abuse: strikt monoton,
-// bewegt sich nur über `advance`). `tickFarmPlots` läuft EINMAL pro `advance` (nicht pro 100-ms-Tick)
+// bewegt sich nur über `advance`; ruhende Zeit eines ausstehenden erzwungenen Aschesturzes zählt nicht, s. `pauseFarmPlots`,
+// claude:2026-12-05T15:27:08+01:00). `tickFarmPlots` läuft EINMAL pro `advance` (nicht pro 100-ms-Tick)
 // im `steps>0`-Block von tick.ts — rein arithmetisch, O(MAX_FARM_PLOTS × Zyklen).
 // Es zieht RNG (nextInt für den Ertrag) NUR, wenn tatsächlich geerntet wird → ohne Crop-Katalog /
 // ohne reife Plots bleibt die bestehende RNG-Sequenz bit-identisch (Determinismus-Fixtures unberührt).
@@ -294,6 +295,23 @@ export function tickFarmPlots(state: GameState, content: ContentDB, windowMs = 0
       // Auto-Replant aus, Saat erschöpft oder Folgesorten-Saat fehlt → Plot ist jetzt leer.
       clearPlot(plot);
     }
+  }
+}
+
+/**
+ * claude:2026-12-05T15:27:08+01:00 — Aschegebunden (Update 1.5, Konzept § 4, Review R1): Beete reifen gegen die Sim-Uhr `elapsedMs`, und die
+ * läuft bei ausstehendem erzwungenem Aschesturz weiter („Tick tut nichts mehr außer Zeit“). Damit nach dem Tod nichts mehr reift, rückt
+ * tick.ts `advance` die Pflanzzeit jedes bepflanzten Beets um die ruhende Zeit seines Fensters vor, VOR `tickFarmPlots`: das Alter
+ * (Uhr − Pflanzzeit) bleibt stehen, die Reife im Todesfenster zählt nur bis zum Tod, und ein großes Offline-Fenster rechnet dasselbe wie
+ * viele kleine. Leere Beete (auch mit Folgesorte) bleiben unberührt; `plantedAtMs` bleibt ≤ `elapsedMs` (Vorrücken ≤ Fensterlänge).
+ * Kein RNG; ohne ruhende Zeit ein No-op (Normalmodus bit-gleich).
+ */
+export function pauseFarmPlots(state: GameState, pausedMs: number): void {
+  if (!(pausedMs > 0)) return;
+  const plots = state.farmPlots;
+  if (!Array.isArray(plots)) return;
+  for (const plot of plots) {
+    if (plot && plot.cropId !== null) plot.plantedAtMs += pausedMs;
   }
 }
 

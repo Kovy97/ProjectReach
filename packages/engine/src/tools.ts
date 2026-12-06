@@ -1,5 +1,5 @@
 import type { ContentDB, GameState, SkillId } from "@hearthforge/shared";
-import { meetsRequirements } from "./equipment";
+import { meetsToolRequirements } from "./equipment";
 
 /**
  * Bester Werkzeug-Tempofaktor für eine Fertigkeit (z.B. Spitzhacke → Bergbau).
@@ -14,7 +14,7 @@ export function bestToolSpeed(state: GameState, content: ContentDB, skill: Skill
     if (!itemId) return;
     const item = content.items[itemId];
     const tool = item?.tool;
-    if (tool && tool.skill === skill && tool.speedMult < best && meetsRequirements(state, item)) {
+    if (tool && tool.skill === skill && tool.speedMult < best && meetsToolRequirements(state, item)) { // claude:2026-11-06T18:12:57+01:00 — 1.4.2.3
       best = tool.speedMult;
     }
   };

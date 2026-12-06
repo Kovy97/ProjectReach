@@ -6,6 +6,7 @@ import { content } from "@hearthforge/content";
 import type { GameState, MonsterDef } from "@hearthforge/shared";
 import { useI18n } from "../i18n";
 import { formatNum } from "../util/format";
+import { enemyWardMax } from "../util/hardmodeView"; // claude:2026-12-05T11:15:00+01:00 — Hardmode (1.5)
 import "../styles/raid.css";
 
 const ANNOUNCE_MS = 4200;
@@ -17,7 +18,9 @@ export function RaidBossBar({ state, monster }: { state: GameState; monster: Mon
   const bp = combatBossPhase(state, content, monster);
   const phaseIdx = bp?.index ?? 0;
   const pct = Math.max(0, Math.min(100, (cs.enemyHp / monster.maxHp) * 100));
-  const wardPct = monster.wardCapacity ? Math.max(0, Math.min(100, ((cs.enemyWard ?? 0) / monster.wardCapacity) * 100)) : 0;
+  // claude:2026-12-05T11:15:00+01:00 — Hardmode (1.5): `monster` ist die effektive Instanz (Hardmode-LP/Ward, Phase, Eigenschaften); Ward-Obergrenze inkl. Verhüllt-Schild.
+  const wardCap = enemyWardMax(state, monster);
+  const wardPct = wardCap ? Math.max(0, Math.min(100, ((cs.enemyWard ?? 0) / wardCap) * 100)) : 0;
 
   // Ansage bei steigender Phase (nicht beim ersten Anzeigen mitten in einer Phase).
   const [announce, setAnnounce] = useState<{ n: number; name: string; text: string } | null>(null);

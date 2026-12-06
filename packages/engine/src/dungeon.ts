@@ -3,6 +3,7 @@ import { createPetAbilityRuntime, PARAGON_DUNGEON_ID, PARAGON_KEY_ITEM_ID } from
 import { levelFromXp } from "./leveling";
 import { isZoneUnlocked } from "./zones";
 import { talentEffect } from "./talents"; // claude:2026-10-18T12:00:00+02:00 — Narbenbuch „Alte Pfade"
+import { beginHardEncounter } from "./hardmode"; // claude:2026-12-05T09:16:45+01:00 — Hardmode (Update 1.5)
 
 /**
  * Kampf-Niveau — fokus-belohnend (OSRS-artig) statt stumpfem 7er-Ø.
@@ -204,6 +205,8 @@ export function beginDungeonRun(state: GameState, content: ContentDB, d: Dungeon
   const firstId = d.encounters[0];
   const first = firstId ? content.monsters[firstId] : undefined;
   if (!first) return false;
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden: solange ein erzwungener Aschesturz aussteht, beginnt kein Kampf (der Tick ruht ohnehin).
+  if (state.prestige?.forced) return false;
 
   // Laufende Aktion mit ENDLICHEM Mengen-Ziel → mit Rest an die Queue-Front statt still weg
   // (Spiegel der Wurzel-Regel in startCombat, Chef-Report 25.08.2026 „hat mir einen ganzen Auftrag
@@ -246,5 +249,8 @@ export function beginDungeonRun(state: GameState, content: ContentDB, d: Dungeon
     // Queue-Neustart im selben Tick (die UI erkennt den Clear an `clearNo`, nicht mehr am Log).
     lastDungeonClear: state.combat.lastDungeonClear,
   };
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: erste Welle = neue Begegnung (ein Ein-Wellen-Dungeon ist sein Boss). Raid-Räume würfeln erst in
+  // raid.ts `enterRaidRoom` auf der Raid-skalierten Instanz (sonst zwei Würfe je Raum). Normalmodus: kein RNG-Zug.
+  if (!d.raidOnly) beginHardEncounter(state, first, d.encounters.length === 1 ? "boss" : "normal");
   return true;
 }

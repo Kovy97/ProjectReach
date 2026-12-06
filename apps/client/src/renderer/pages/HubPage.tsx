@@ -17,8 +17,10 @@ import {
   enqueueAllDailyQuests,
   enqueueFightAtFront,
   levelFromXp,
+  prestigeAshboundDeathPreview, // claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test
   prestigePointsPreview,
   prestigeRespecPending, // claude:2026-10-31T14:58:54+01:00 — 1.4.2 Narben-Rückgabe
+  respecVouchersPending, // claude:2026-12-05T11:37:30+01:00 — 1.5 Begleiter-Umbau (Hinweis + Gutscheine)
   prestigeUnlock,
   questObjectiveProgress,
   refreshDailyQuests,
@@ -295,12 +297,18 @@ export function HubPage({ onNavigate }: { onNavigate: (id: string) => void }): J
   const showAltar = prestigeNavVisible(state);
   const altarKey = Math.floor(state.totalTicks / 30);
   const altar = useMemo(
-    () => (showAltar ? { preview: prestigePointsPreview(state, content).total, unlock: prestigeUnlock(state, content) } : null),
+    // claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: Aschegebunden vor dem Altar → Betrag aus der Todes-Vorschau.
+    () => {
+      if (!showAltar) return null;
+      const ashDeath = prestigeAshboundDeathPreview(state, content);
+      return { preview: ashDeath ? ashDeath.points.total : prestigePointsPreview(state, content).total, unlock: prestigeUnlock(state, content), ashbound: ashDeath !== null };
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [showAltar, altarKey],
   );
 
-  const altarFirst = showAltar && prestigeRespecPending(state); // claude:2026-10-31T14:58:54+01:00 — 1.4.2 Narben-Rückgabe
+  // claude:2026-12-05T11:37:30+01:00 — 1.5: auch der Begleiter-Hinweis holt die Altar-Karte nach vorn, bis „Verstanden“.
+  const altarFirst = showAltar && (prestigeRespecPending(state) || respecVouchersPending(state)); // claude:2026-10-31T14:58:54+01:00 — 1.4.2 Narben-Rückgabe
 
   // ── Aktionen ────────────────────────────────────────────────────────────────────────────────
   const stop = (e: MouseEvent): void => e.stopPropagation();
@@ -796,6 +804,7 @@ export function HubPage({ onNavigate }: { onNavigate: (id: string) => void }): J
     const notch = getAshNotchArt();
     // claude:2026-10-31T14:58:54+01:00 — 1.4.2 Narben-Rückgabe: bis „Verstanden“ glüht die Karte und trägt das Band samt Narben-Guthaben.
     const respec = prestigeRespecPending(state);
+    const petPatch = !respec && respecVouchersPending(state); // claude:2026-12-05T11:37:30+01:00 — 1.5 Begleiter-Hinweis, nie doppelt mit dem 1.4.2-Band
     return (
       <Card
         title={t("nav.prestige")}
@@ -804,7 +813,7 @@ export function HubPage({ onNavigate }: { onNavigate: (id: string) => void }): J
         onOpen={() => onNavigate("prestige")}
         cta={openLabel}
         index={5}
-        className={respec ? `hub-card--respec${effectiveFxLevel() === "off" ? " is-still" : ""}` : ""}
+        className={respec || petPatch ? `hub-card--respec${effectiveFxLevel() === "off" ? " is-still" : ""}` : ""}
       >
         {respec && (
           <div className="hub-respec">
@@ -812,7 +821,13 @@ export function HubPage({ onNavigate }: { onNavigate: (id: string) => void }): J
             <span className="hub-respec-line">{t("prestige.respec.hub").replace("{n}", formatNum(state.prestige?.points ?? 0))}</span>
           </div>
         )}
+        {petPatch && (
+          <div className="hub-respec">
+            <span className="hub-respec-band">{t("petRework.ribbon")}</span>
+          </div>
+        )}
         <Band kind="scene" srcs={[getAltarScene()]} />
+        {altar.ashbound && <div className="hub-note">{t("altar.now.ashbound")}</div>}{/* claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12. */}
         {altar.unlock.ok ? (
           <div className="hub-sub">{t("hub.altar.ready").replace("{n}", formatNum(altar.preview))}</div>
         ) : (

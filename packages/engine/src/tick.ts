@@ -27,7 +27,7 @@ import { grantLoot } from "./mail";
 import { bestToolSpeed } from "./tools";
 import { bankCount } from "./bank";
 import { evaluateQuests } from "./quests";
-import { tickFarmPlots } from "./farming";
+import { pauseFarmPlots, tickFarmPlots } from "./farming"; // claude:2026-12-05T15:27:08+01:00 — pauseFarmPlots (Aschegebunden, Review R1)
 import { tickHuntTraps, type HuntCatchTally } from "./hunting";
 import { tryCraftSuffix } from "./suffix";
 import { goldFindMult, prestigeSkillXpMult, talentActionDurationMult, talentMasteryXpMult } from "./prestige-effects"; // claude:2026-10-18T12:00:00+02:00 — Narbenbuch; claude:2026-10-30T18:42:00+01:00 — 1.4.2 Geübte Hand + Meisterglut
@@ -486,6 +486,10 @@ export function step(state: GameState, content: ContentDB, offline = false, nowM
   state.elapsedMs += TICK_MS;
   // Aktive Spielzeit nur im Live-Loop (nicht offline) mitzählen.
   if (!offline) state.activePlayMs += TICK_MS;
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden (Update 1.5, Konzept § 4): steht ein erzwungener Aschesturz aus, tut der Tick nichts mehr außer der
+  // Zeit (Kampf, Sammeln, Bau, Buffs, Raid, Elite, Ereignisse ruhen), bis `ascend` läuft. Ohne Vormerkung unverändert.
+  // claude:2026-12-05T15:27:08+01:00 — Review R1: Beete reifen gegen `elapsedMs` und ruhen daher erst über `pauseFarmPlots` in `advance`.
+  if (state.prestige?.forced) return;
 
   // Aktive Buffs PRO TICK ablaufen lassen (+ Auto-Rebuff abgelaufener Tonika, s. tickBuffs).
   // Bewusst hier statt einmal pro advance: so laufen Buffs im Offline-Catch-up und im Live-Loop
@@ -888,9 +892,18 @@ export function advance(
   state.accumulatorMs += dtMs;
   let wallClockMs = opts.nowMs !== undefined ? opts.nowMs - dtMs : undefined;
   let steps = 0;
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden: Ticks, in denen noch Fortschritt lief (bis einschließlich des Todes-Ticks). Die Fenster-Systeme nach der
+  // Schleife (Beete, Fallen) bekommen nur diese Zeit; ruht der Fortschritt schon beim Eintritt, läuft hier nur noch die Uhr.
+  let liveSteps = 0;
   while (state.accumulatorMs >= TICK_MS) {
     state.accumulatorMs -= TICK_MS;
     if (wallClockMs !== undefined) wallClockMs += TICK_MS;
+    if (state.prestige?.forced) {
+      step(state, content, offline, wallClockMs); // nur Zeit (s. step)
+      steps++;
+      continue;
+    }
+    liveSteps++;
     step(state, content, offline, wallClockMs);
     // Offline-Veredelung (Schmelzofen/Räucherhaus, Task #359 — encampment-balance.md §4): PRO TICK,
     // direkt NACH step() — die Anlage sieht also den Bestand inkl. des Skilling-/Kampf-Ertrags
@@ -907,7 +920,13 @@ export function advance(
     if (opts.idleTally) noteIdleTick(opts.idleTally, isHeroIdle(state));
     steps++;
   }
-  if (steps > 0) {
+  // claude:2026-12-05T15:27:08+01:00 — Aschegebunden (Review R1): die ruhenden Ticks (nach dem Tod) liegen immer am Fensterende, die Sim-Uhr ist aber
+  // auch über sie gelaufen. Beete reifen als einziges System gegen diese absolute Uhr (Fallen, Bau, Veredelung, Buffs, Ereignisse, Raid zählen
+  // übergebene Zeit herunter und ruhen schon in `step`); ihre Pflanzzeit rückt deshalb um die ruhende Zeit vor, BEVOR `tickFarmPlots` die
+  // Lebend-Zeit verrechnet. So reift im Todesfenster nur bis zum Tod, danach nichts mehr, und ein großes Fenster == viele kleine. Ohne
+  // ausstehenden Sturz ist `steps === liveSteps` ⇒ No-op.
+  if (steps > liveSteps) pauseFarmPlots(state, (steps - liveSteps) * TICK_MS);
+  if (liveSteps > 0) {
     // Passive Farming-Plots reifen gegen die Sim-Uhr — EINMAL pro advance (nicht pro Tick), nach
     // dem Step-Loop. Vor syncProgression/Quests/Achievements, damit frische Farming-XP + Ernten in
     // DERSELBEN advance-Runde ins Gesamtlevel und in die Zähler einfließen. Zieht RNG nur, wenn
@@ -915,14 +934,14 @@ export function advance(
     // Fensterlänge mitgeben (#p12, SAVE_VERSION 82): ein leeres Beet mit geplanter Folgesorte
     // wird zum FENSTERBEGINN eingesät, sobald Saat da ist — der einzige Zeitpunkt, den Live-Loop
     // und Offline-Catch-up gleich sehen (offline == online). Ohne Plan wirkungslos.
-    tickFarmPlots(state, content, steps * TICK_MS, !offline && opts.nowMs !== undefined);
+    tickFarmPlots(state, content, liveSteps * TICK_MS, !offline && opts.nowMs !== undefined); // claude:2026-12-05T09:16:45+01:00 — liveSteps (Aschegebunden)
 
     // Jagen (1.2.0, SAVE 85, spec-technik §3): Fallen ticken direkt NACH den Beeten, ebenfalls EINMAL
     // pro advance gegen das Fenster (offline == online, Rest-Übertrag in der Falle). Zieht RNG nur,
     // wenn eine gestellte Falle wirklich wirft; ohne `content.huntingZones`/ohne gestellte Fallen ein
     // No-op → bestehende RNG-Sequenzen bleiben bit-identisch. `huntTally` (optional) sammelt die
     // Fänge je Monster dieses Fensters für die OfflineSummary (persistence deserialize).
-    tickHuntTraps(state, content, steps * TICK_MS, opts.huntTally, !offline && opts.nowMs !== undefined);
+    tickHuntTraps(state, content, liveSteps * TICK_MS, opts.huntTally, !offline && opts.nowMs !== undefined); // claude:2026-12-05T09:16:45+01:00 — liveSteps
 
     // Offline-Veredelung: tickt seit Task #335 PRO TICK in der Schleife oben (nach step()) —
     // nicht mehr einmal pro advance. Ihr Output fließt weiterhin VOR syncProgression/Quests/

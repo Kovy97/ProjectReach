@@ -11,6 +11,9 @@ import { MAX_PINNED_RECIPES, createGame, togglePinnedRecipe } from "@hearthforge
 import { deserialize, serialize } from "./index";
 import { erwarteSave101Flaechen } from "./save101-test-helper";
 import { erwarteSave103Flaechen } from "./save103-test-helper"; // claude:2026-10-31T16:08:21+01:00 — SAVE 103
+import { erwarteSave106Flaechen } from "./save106-test-helper"; // claude:2026-12-05T10:49:22+01:00 — SAVE 106
+import { erwarteSave107Flaechen } from "./save107-test-helper"; // claude:2026-12-06T11:27:59+01:00 — SAVE 107
+import { erwarteSave105Flaechen } from "./save105-test-helper"; // claude:2026-12-05T09:16:45+01:00 — SAVE 105
 import { erwarteSave102Rueckgabe } from "./save102-test-helper"; // claude:2026-10-31T14:58:54+01:00 — SAVE 102
 
 const VAULT_DIR = join(__dirname, "..", "fixtures", "save-compat");
@@ -39,6 +42,9 @@ describe("SAVE 101: Migration < 101 (echtes v100-Fixture)", () => {
     const erwartet = structuredClone(raw.state);
     erwarteSave101Flaechen(erwartet);
     erwarteSave103Flaechen(erwartet); // claude:2026-10-31T16:08:21+01:00 — SAVE 103 (1.4.2): drei leere Warteschlangen-Vorlagen
+    erwarteSave106Flaechen(erwartet, s); // claude:2026-12-05T10:49:22+01:00 — SAVE 106 (1.5): Neuverteilungs-Gutscheine
+    erwarteSave107Flaechen(erwartet); // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test): kein Turm-Hinweis, Startpunkt unverändert
+    erwarteSave105Flaechen(erwartet); // claude:2026-12-05T09:16:45+01:00 — SAVE 105 (1.5): Normalmodus, nicht aschegebunden
     erwarteSave102Rueckgabe(erwartet); // claude:2026-10-31T14:58:54+01:00 — SAVE 102 (1.4.2): Dev-Stand, nur die Rückgabe (54 Narben, Ränge weg)
     erwartet.version = SAVE_VERSION;
     expect((JSON.parse(serialize(s, raw.savedAt)) as SaveShape).state).toEqual(erwartet);

@@ -61,6 +61,7 @@ import { statIcon } from "../statIcons";
 import { hasSeenNewItemBadge, markNewItemBadgeSeen } from "../util/discoveryBadge";
 import { formatNum, formatSeconds1, formatStat } from "../util/format";
 import { processPortraitFile } from "../util/portraitUpload";
+import { RunModeBadge } from "../components/RunModeBadge"; // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5)
 import { AshNotch } from "../components/AshNotch"; // claude:2026-10-18T14:00:00+02:00 — Aschekerbe am Porträt
 import { getInvFilterCat, setInvFilterCat } from "../util/uiPrefs";
 
@@ -568,6 +569,7 @@ export function CharacterPage({ onNavigate }: { onNavigate?: (id: string) => voi
               <AshNotch count={state.prestige?.count ?? 0} className="ash-notch--inline" />
             </span>
             <span className="cs-hero-level">{t("char.totalLevel").replace("{n}", String(c.totalLevel))}</span>
+            <RunModeBadge className="cs-run-badge" /> {/* claude:2026-12-05T11:38:55+01:00 — Hardmode/Aschegebunden (1.5) */}
           </div>
         </div>
 

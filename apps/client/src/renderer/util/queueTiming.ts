@@ -8,7 +8,7 @@
 // öffentlich exportiert — kein neuer Engine-Selektor nötig.
 import type { ActionDef, ContentDB, GameState, ItemId, MonsterId } from "@hearthforge/shared";
 import { isFightQueueEntry, KILL_COOLDOWN_MS, isDungeonQueueEntry, PRE_BOSS_BREATHER_MS } from "@hearthforge/shared";
-import { bankCount, computeStats, contestHitChance, effectiveActionDurationMs, itemCount } from "@hearthforge/engine";
+import { bankCount, computeStats, contestHitChance, effectiveActionDurationMs, hardmodeMonsterPreview, itemCount } from "@hearthforge/engine"; // claude:2026-12-05T10:30:00+01:00 — Hardmode (1.5)
 
 /** Eine Zeile der Warteschlangen-Zeitschätzung. */
 export interface QueueTimingEntry {
@@ -77,8 +77,9 @@ function remainingMsForCycles(cycles: number, durMs: number, progressMs: number)
  * Tempo — Division-durch-0-Schutz statt einer erfundenen Zahl).
  */
 export function estimateFightKillMs(state: GameState, content: ContentDB, monsterId: MonsterId): number | null {
-  const monster = content.monsters[monsterId];
-  if (!monster) return null;
+  const base = content.monsters[monsterId];
+  if (!base) return null;
+  const monster = hardmodeMonsterPreview(state, base); // claude:2026-12-05T10:30:00+01:00 — Hardmode (1.5): Schätzung mit den Hardmode-Werten (Normalmodus: dieselbe Referenz)
   const stats = computeStats(state, content);
   if (!(stats.attackIntervalMs > 0)) return null;
   const playerHit = contestHitChance(stats.accuracy, monster.evasion * (1 - stats.precision));

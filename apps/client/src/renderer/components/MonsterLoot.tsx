@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { content } from "@hearthforge/content";
 import { isItemDiscovered } from "@hearthforge/engine";
+import { lootDisplayChance, lootRequirementStatus } from "../util/lootView"; // claude:2026-12-05T08:26:41+01:00 — 1.5 (P3): Anforderungs-Markierung je Beute-Zeile
 import { EQUIP_SLOT_LABELS, ELITE_UNIQUE_DROP_CHANCE_DEFAULT } from "@hearthforge/shared";
 import type { EliteVariantDef, GameState, ItemDef, LocalizedString, LootRoll, MonsterDef } from "@hearthforge/shared";
 import { useGameSelector, useGameState } from "../game/GameContext";
@@ -20,6 +21,10 @@ import "../styles/monster-loot.css";
  * Bild · Name · Chance) ist hierher herausgelöst, damit Monsterkarte, Champion-Karte und Kampf-Kopfzeile
  * dieselbe volle Liste in einem Fenster zeigen. Die Aufdeck-Regel ist exakt die des Bestiariums:
  * `isItemDiscovered` (einmal besessen = sichtbar), sonst schwarze Silhouette + „???" und nur die Chance.
+ *
+ * claude:2026-12-05T08:26:41+01:00 — Update 1.5 (P3, Chef-Vorgabe E4, Spieler: „sehen, was welcher Gegner fallen lässt, ohne erst für einen 0,1-%-Drop
+ * zu farmen“): ALLE Zeilen sind vorab vollständig lesbar (Bild, Name, Typ, Chance, Menge, Anforderungen mit Tragbar-Markierung).
+ * `isItemDiscovered` steuert nur noch die dezente „Noch nicht gefunden“-Markierung (Sammelgefühl); `seenDrops` bleibt unverändert.
  */
 
 /** Generisches Emblem für Beute ohne Bild UND ohne eigenes Item-Icon (Muster ItemWikiModal). */
@@ -170,43 +175,25 @@ export function LootRow({
   flipping: boolean;
   showQty?: boolean;
 }): JSX.Element {
-  const discovered = isItemDiscovered(state, roll.itemId);
+  // claude:2026-12-05T08:26:53+01:00 — 1.5 (P3): Zeile ist immer vollständig lesbar; `found` färbt nur die Sammel-Markierung.
+  const found = isItemDiscovered(state, roll.itemId);
   const item = content.items[roll.itemId];
   const img = getItemImage(roll.itemId);
-  const pct = formatDropPct(roll.chance);
+  const shown = lootDisplayChance(state, roll); // claude:2026-12-05T11:05:00+01:00 — Hardmode (1.5): erhöhte Chance sichtbar
+  const pct = formatDropPct(shown.chance);
+  const req = lootRequirementStatus(state, item);
+  const name = item ? tr(item.name) : roll.itemId;
   // claude:2026-10-25T10:32:00+01:00 — rechte Spalte: Chance, im Fenster darunter die Menge.
   const figures = showQty ? (
     <span className="bjw-loot-figures">
-      <span className={`bjw-loot-pct${discovered ? "" : " muted"}`}>{pct}</span>
+      <span className={`bjw-loot-pct${shown.boosted ? " is-hard-boosted" : ""}`} title={shown.boosted ? t("hardmode.loot.boosted") : undefined}>{pct}</span>
       <span className="bjw-loot-qty muted">{qtyLabel(roll)}</span>
     </span>
   ) : (
-    <span className={`bjw-loot-pct${discovered ? "" : " muted"}`}>{pct}</span>
+    <span className={`bjw-loot-pct${shown.boosted ? " is-hard-boosted" : ""}`} title={shown.boosted ? t("hardmode.loot.boosted") : undefined}>{pct}</span>
   );
 
-  const mysteryFace = img ? (
-    <span className="bjw-loot-icon bjw-loot-mystery-wrap">
-      <img loading="lazy" decoding="async" src={img} alt="" className="item-chip-img bjw-loot-silhouette pixelart" />
-      <span className="bjw-loot-mystery-mark" aria-hidden="true">?</span>
-    </span>
-  ) : (
-    <span className="bjw-loot-icon bjw-loot-mystery" aria-hidden="true">?</span>
-  );
-
-  if (!discovered) {
-    return (
-      <div className="bjw-loot-row undiscovered" title={t("combat.undiscovered")}>
-        {mysteryFace}
-        <span className="bjw-loot-text">
-          <span className="bjw-loot-name muted">???</span>
-        </span>
-        {figures}
-      </div>
-    );
-  }
-
-  const typ = dropTypeLabel(item, t, tr);
-  const revealedFace = (
+  const face = (hasFound: boolean): JSX.Element => (
     <span className="bjw-loot-icon">
       {img ? (
         <img loading="lazy" decoding="async" src={img} alt="" className="item-chip-img pixelart" />
@@ -217,16 +204,20 @@ export function LootRow({
       ) : (
         <span className="item-chip-emoji">▪</span>
       )}
-      <span className="bjw-loot-check" aria-hidden="true">✓</span>
+      <span className={`bjw-loot-check${hasFound ? "" : " is-open"}`} aria-hidden="true">{hasFound ? "✓" : ""}</span>
     </span>
   );
 
+  const typ = dropTypeLabel(item, t, tr);
+  const toolSkill = item?.tool ? content.skills[item.tool.skill] : undefined;
   return (
     <div
-      className={`bjw-loot-row ${rarityClass(item?.rarity)}`}
-      title={item ? tr(item.name) : roll.itemId}
+      className={`bjw-loot-row ${rarityClass(item?.rarity)}${found ? "" : " is-unfound"}${req.usable ? "" : " is-locked"}`}
+      title={found ? name : `${name} · ${t("drops.notFound.tip")}`}
       role="button"
       tabIndex={0}
+      data-found={found ? "1" : "0"}
+      data-usable={req.usable ? "1" : "0"}
       onClick={() => openItemWikiModal(roll.itemId)}
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
@@ -235,13 +226,31 @@ export function LootRow({
       }}
     >
       {flipping ? (
-        <FlipReveal className="bjw-loot-icon-flip" flipping frontContent={mysteryFace} backContent={revealedFace} />
+        <FlipReveal className="bjw-loot-icon-flip" flipping frontContent={face(false)} backContent={face(true)} />
       ) : (
-        revealedFace
+        face(found)
       )}
       <span className="bjw-loot-text">
-        <span className="bjw-loot-name">{item ? tr(item.name) : roll.itemId}</span>
+        <span className="bjw-loot-name">{name}</span>
         {typ && <span className="bjw-loot-type muted">{typ}</span>}
+        {req.chips.length > 0 && (
+          <span className="bjw-loot-reqs">
+            {req.chips.map((c) => {
+              const skill = content.skills[c.skillId];
+              const skillName = skill ? tr(skill.name) : c.skillId;
+              const ok = c.met; // claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test: Zeile nach eigener Stufe färben (Werkzeug-Hinweis bleibt im Tooltip)
+              const tip = req.toolOnly && toolSkill
+                ? t("drops.req.tool").replace("{skill}", tr(toolSkill.name))
+                : t("drops.req.tip").replace("{skill}", skillName).replace("{level}", String(c.level)).replace("{have}", String(c.have));
+              return (
+                <span key={c.skillId} className={`bjw-loot-req ${ok ? "is-met" : "is-unmet"}`} title={tip}>
+                  {ok ? "✓" : "✗"} {skillName} {c.level}
+                </span>
+              );
+            })}
+          </span>
+        )}
+        {!found && <span className="bjw-loot-unfound">{t("drops.notFound")}</span>}
       </span>
       {figures}
     </div>
@@ -251,17 +260,11 @@ export function LootRow({
 /** Kleines Vorschau-Symbol im Karten-Knopf: rein dekorativ (sitzt IN einem <button>, daher nicht
  *  selbst klickbar). Gleiche Aufdeck-Regel wie die Zeile oben. */
 function LootPreviewIcon({ itemId, discovered }: { itemId: string; discovered: boolean }): JSX.Element {
+  // claude:2026-12-05T08:26:53+01:00 — 1.5 (P3): echtes Symbol auch vor dem ersten Fund, nur gedämpft (statt schwarzer Silhouette).
   const img = getItemImage(itemId);
   const item = content.items[itemId];
-  if (!discovered) {
-    return (
-      <span className="mc-loot-preview-icon undiscovered">
-        {img ? <img loading="lazy" decoding="async" src={img} alt="" className="pixelart bjw-loot-silhouette" /> : "?"}
-      </span>
-    );
-  }
   return (
-    <span className="mc-loot-preview-icon">
+    <span className={`mc-loot-preview-icon${discovered ? "" : " is-unfound"}`}>
       {img ? (
         <img loading="lazy" decoding="async" src={img} alt="" className="pixelart" />
       ) : (
@@ -406,6 +409,14 @@ function MonsterLootModal({
               {" · "}
               {t("combat.loot.hint")}
             </span>
+            {/* claude:2026-12-05T08:27:03+01:00 — 1.5 (P3): Legende der Anforderungs-Markierung (grün = jetzt tragbar/benutzbar, rot = Stufe zu niedrig). */}
+            {allRolls.some((r) => (content.items[r.itemId]?.requirements ? Object.keys(content.items[r.itemId]!.requirements!).length : 0) > 0) && (
+              <span className="loot-modal-meta loot-modal-legend muted">{t("drops.legend")}</span>
+            )}
+            {/* claude:2026-12-06T12:55:45+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Legende erklärt auch Orange (im Hardmode erhöhte Chance), nur wenn eine Zeile so markiert ist. */}
+            {allRolls.some((r) => lootDisplayChance(state, r).boosted) && (
+              <span className="loot-modal-meta loot-modal-legend muted">{t("drops.legend.hard")}</span>
+            )}
           </div>
           <button className="modal-close ds-close-button" onClick={onClose} aria-label={t("common.close")} />
         </header>

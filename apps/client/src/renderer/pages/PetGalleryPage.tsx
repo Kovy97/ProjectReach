@@ -13,18 +13,31 @@ import {
   secondPetSlotUnlocked,
 } from "@hearthforge/engine";
 import type { PetDef, PetSkillEffect } from "@hearthforge/shared";
-import { PET_WHOLE_LEVEL_KINDS } from "@hearthforge/shared";
+import { PET_WHOLE_LEVEL_KINDS, petAverageHit, petCritHit } from "@hearthforge/shared"; // claude:2026-12-05T10:49:22+01:00 — 1.5 P7
 import { useGameState } from "../game/GameContext";
 import { useI18n } from "../i18n";
 import { getPetSrc, PET_ZONE_ID } from "../pets";
+import { getSkillIcon, SKILL_EMOJI_FALLBACK } from "../skillIcons";
 import { getUiIcon } from "../uiIcons";
-import { formatNum, formatPct1, formatPct2, formatSeconds1 } from "../util/format";
+import { formatDamage, formatNum, formatPct1, formatPct2, formatSeconds1 } from "../util/format";
 import { abilityText, passiveText } from "../util/petText";
 import { getZoneBackgroundCard } from "../zoneBackgrounds";
 
 // Welle QQ (2026-07-17): echtes Pfoten-Icon statt 🐾-Emoji, falls ein Pet weder Sprite-Art noch
 // eigenes content.icon hat.
 const PAW_ICON_URL = getUiIcon("icon_paw");
+
+// claude:2026-12-05T08:30:02+01:00 — 1.5 P1b: Stil-Symbol (Kampf-Skill-Icon je Stil, sonst Emoji-Fallback) für die Spur-Warnung.
+const STYLE_SKILL_ID: Record<string, string> = { melee: "attack", ranged: "ranged", magic: "magic" };
+function StyleGlyph({ style }: { style: string }): JSX.Element {
+  const skillId = STYLE_SKILL_ID[style] ?? "attack";
+  const src = getSkillIcon(skillId);
+  return src ? (
+    <img loading="lazy" decoding="async" src={src} alt="" className="pet-field-pity-warn-icon" />
+  ) : (
+    <span className="pet-field-pity-warn-emoji">{SKILL_EMOJI_FALLBACK[skillId] ?? "⚔️"}</span>
+  );
+}
 
 type TFn = (key: string) => string;
 type TrFn = (v: import("@hearthforge/shared").LocalizedString) => string;
@@ -189,7 +202,8 @@ export function PetGalleryPage(): JSX.Element {
   const selectedSecond = secondId === selectedPet.id;
   const pity = petPityProgress(state, content, selectedPet);
   // claude:2026-10-30T18:06:00+01:00 — aktueller Kampfstil (waffenbestimmt) fuer die Pech-Schutz-Zeile.
-  const currentStyle = computeStats(state, content).style;
+  const myStats = computeStats(state, content); // claude:2026-12-05T10:49:22+01:00 — 1.5 P7: auch Grundlage der Live-Zahl der Fähigkeit
+  const currentStyle = myStats.style;
   // claude:2026-10-18T02:00:00+02:00 — Echo: wirkt der ausgewählte Begleiter gerade mit 25 %? Und wie viele insgesamt?
   const echoFactor = petEchoFactor(state, content); // claude:2026-10-30T19:31:00+01:00 — 1.4.2 „Echo der Gefährten“ (25/35/50 %)
   const ECHO_PCT = formatPct1(echoFactor);
@@ -358,7 +372,23 @@ export function PetGalleryPage(): JSX.Element {
                     style={{ transform: `scaleX(${pity.count > 0 ? Math.max(0.02, Math.min(1, pity.count / pity.threshold)) : 0})` }}
                   />
                 </div>
-                {selectedPet.source.kind === "combat" && selectedPet.source.style && (
+                {/* claude:2026-12-05T08:30:02+01:00 — 1.5 P1b (RU-Spielerfall: Spur 100 %, aber Nahkampf statt Begleiter-Stil, Hinweis übersehen): volle Spur + falscher Stil
+                    = deutliche Warnzeile mit Stil-Symbol statt des gedämpften Hinweises. */}
+                {selectedPet.source.kind === "combat" && selectedPet.source.style && pity.count >= pity.threshold && selectedPet.source.style !== currentStyle && (
+                  <div className="pet-field-pity-warn" role="alert">
+                    <span className="pet-field-pity-warn-icons" aria-hidden="true">
+                      <StyleGlyph style={currentStyle} />
+                      <span className="pet-field-pity-warn-arrow">{"→"}</span>
+                      <StyleGlyph style={selectedPet.source.style} />
+                    </span>
+                    <span>
+                      {t("companions.pity.switchStyle")
+                        .replace("{cur}", t(`style.${currentStyle}`))
+                        .replace("{style}", t(`style.${selectedPet.source.style}`))}
+                    </span>
+                  </div>
+                )}
+                {selectedPet.source.kind === "combat" && selectedPet.source.style && !(pity.count >= pity.threshold && selectedPet.source.style !== currentStyle) && (
                   <div className="pet-field-pity-note muted">
                     {/* claude:2026-10-30T18:20:00+01:00 — Spur zaehlt bei jedem Kill; der Begleiter faellt nur im passenden Stil. */}
                     {t(pity.count >= pity.threshold ? "companions.pity.full" : "companions.pity.grow")
@@ -393,7 +423,13 @@ export function PetGalleryPage(): JSX.Element {
                   <div className="pet-effect-row">
                     <span className="pet-effect-tag pet-effect-tag-active">{t("pet.effect.activeCombat")}</span>
                     <span className="pet-effect-value">
-                      <span>{abilityText(selectedPet, tFn, tr)}</span>
+                      {/* claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (T1): Fähigkeit als „× dein durchschnittlicher Treffer“ samt Live-Zahl und deinem Treffer. */}
+                      <span>{abilityText(selectedPet, tFn, tr, myStats)}</span>
+                      <small className="pet-field-effects-hint">
+                        {t("petRework.live.avgHit")
+                          .replace("{n}", formatDamage(petAverageHit(myStats)))
+                          .replace("{crit}", formatDamage(petCritHit(myStats)))}
+                      </small>
                       <small className="pet-field-effects-hint">{t("pet.ability.autoHint")}</small>
                     </span>
                   </div>

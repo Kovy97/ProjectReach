@@ -10,6 +10,7 @@ export * from "./shop";
 export * from "./consumable";
 export * from "./achievements";
 export * from "./combat";
+export * from "./heavy-hit"; // claude:2026-12-05T14:21:56+01:00 — Wuchtdämpfung (Update 1.5)
 export * from "./dungeon";
 export * from "./paragon";
 export * from "./elites";
@@ -53,3 +54,6 @@ export * from "./features";
 export * from "./pins"; // claude:2026-10-31T11:46:28+01:00 — Rezepte anpinnen (1.4.2, SAVE 101)
 export * from "./queueTemplates"; // claude:2026-10-31T16:08:21+01:00 — Warteschlangen-Vorlagen (1.4.2, SAVE 103)
 export * from "./recipeUnlocks"; // claude:2026-10-31T16:08:21+01:00 — nächste Rezept-Freischaltung / Levelaufstieg-Toast (1.4.2)
+export * from "./statusPreview"; // claude:2026-12-05T08:27:15+01:00 — Status-Tooltips im Kampf (1.5 P1)
+export * from "./hardmode"; // claude:2026-12-05T09:16:45+01:00 — Hardmode und Aschegebunden (Update 1.5, SAVE 105)
+export * from "./talentRespec"; // claude:2026-12-05T10:49:22+01:00 — Neuverteilungs-Gutscheine (Update 1.5, SAVE 106)

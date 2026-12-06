@@ -15,6 +15,7 @@ import type {
   SetDef,
   SetEffectDef,
   SkillBoostMap,
+  RunMode, // claude:2026-12-05T09:16:45+01:00 — SAVE 105 Moduswahl
   WeaponStyle,
 } from "@hearthforge/shared";
 import { activeArrow } from "./quiver"; // claude:2026-10-24T18:20:00+02:00 — Pfeilbonus (1.4.0 FK)
@@ -123,6 +124,13 @@ export interface CharacterCreation {
    * Fehlt ⇒ unverändert `Date.now()` wie bei jeder echten Neuerstellung.
    */
   createdAt?: number;
+  /**
+   * claude:2026-12-05T09:16:45+01:00 — SAVE 105 (Update 1.5, Moduswahl-Bildschirm): Modus des ersten Durchgangs. Fehlt/ungültig ⇒ "normal". Landet in
+   * `state.prestige.runMode` (kein Wechsel mitten im Durchgang; der nächste Durchgang wählt in `ascend`).
+   */
+  runMode?: RunMode;
+  /** claude:2026-12-05T09:16:45+01:00 — SAVE 105: Aschegebunden ab dem ersten Durchgang. Fehlt ⇒ false. Landet in `state.prestige.ashbound`. */
+  ashbound?: boolean;
 }
 
 /** Baut einen frischen Charakter. HP & totalLevel werden in createGame finalisiert. */

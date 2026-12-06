@@ -3233,3 +3233,19 @@
   .cs-col-left .cs-attr-section { flex-grow: 1; }
   .cs-col-left .cs-attr-grid { flex: 1 1 auto; grid-template-rows: repeat(2, 1fr); }
 }
+
+/* claude:2026-12-06T12:56:26+01:00 — Abschluss-Prüflauf 1.5, 06.12.: Werte-Reiter (Classic 1366x768) war gequetscht, Zeilen überlappten ("Impact damping",
+   "Crit damage" abgeschnitten). Jede Zeile bekommt eine Mindesthöhe, das Raster der Gruppe daraus eine Mindesthöhe (Zeilenzahl über
+   --cs-rows aus StatGroup); die Gruppen dürfen nicht mehr unter ihren Inhalt schrumpfen, .cs-stats-scroll scrollt stattdessen.
+   Bei viel Platz (1080p+) füllt weiterhin flex-grow die Höhe wie zuvor. */
+.cs-col-stats .cs-tab-stats-scroll .cs-tab-stat-group {
+  min-height: auto;
+  flex-shrink: 0;
+}
+.cs-col-stats .cs-tab-stats-scroll .cs-tab-stat-group .cs-combat-grid {
+  --cs-row-min: 20px;
+  min-height: calc(var(--cs-rows, 3) * var(--cs-row-min));
+}
+.cs-col-stats .cs-tab-stats-scroll .cs-tab-stat-group .cs-stat-row {
+  min-height: var(--cs-row-min);
+}

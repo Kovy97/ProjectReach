@@ -115,14 +115,15 @@ describe("Siegel-Formel (Balance § 4)", () => {
     return s;
   }
 
-  it("Beispieltabelle: Minimum 47, typisch 51, neun 99er 65, Band 2 komplett 64, alles 99 139 (23 Fertigkeiten)", () => {
+  it("Beispieltabelle: Minimum 47, typisch 51, neun 99er 65, Band 2 komplett 64, alles 99 143 (23 Fertigkeiten)", () => {
     const rows: Array<[number, number, number, number, number]> = [
       [4, 1250, 0, 0, 47],
       [5, 1320, 0, 0, 51],
       [9, 1400, 0, 0, 65],
       [5, 1350, 6, 0, 64],
       // claude:2026-10-24T21:15:00+02:00 — 1.4.0 FK: Bognerei ist die 23. Fertigkeit; „alles 99“ = 23 × 99 (war 22 × 99 → 134).
-      [23, 2277, 6, 30, 139],
+      // claude:2026-12-06T11:27:59+01:00 — 1.5 Spieler-Test, Chef 06.12.: Paragon-Schritt 10 → 4, Etage 30 zahlt 7 statt 3 Narben (139 → 143).
+      [23, 2277, 6, 30, 143],
     ];
     for (const [n99, tl, late, best, want] of rows) {
       const p = prestigePointsPreview(profile(n99, tl, late, best), content);

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { content } from "@hearthforge/content";
-import { meetsRequirements, itemTier } from "@hearthforge/engine";
+import { meetsRequirements, meetsToolRequirements, itemTier } from "@hearthforge/engine";
 import type { ItemInstance } from "@hearthforge/shared";
 import { useGameStateMaybe } from "../game/GameContext";
 import { useI18n } from "../i18n";
@@ -136,7 +136,12 @@ export function ItemCell({
   // Lager nach tragbarer Ausrüstung suchte, musste jedes Teil einzeln anfassen. Unten LINKS ist die
   // freie Ecke (Stern oben links, NEU-Punkt oben rechts, Menge unten rechts). Nur Ausrüstung mit
   // Anforderungen, und nur mit Spielstand im Kontext (Zeremonien/Vorschauen ohne State: kein Badge).
-  const gesperrt = state !== null && item.type === "equipment" && !!item.requirements && !meetsRequirements(state, item);
+  // claude:2026-11-06T18:12:57+01:00 — Hotfix 1.4.2.3: Äxte sind nur gesperrt, wenn sie auch als Werkzeug nicht wirken.
+  const gesperrt =
+    state !== null &&
+    item.type === "equipment" &&
+    !!item.requirements &&
+    !(item.tool ? meetsToolRequirements(state, item) : meetsRequirements(state, item));
 
   const aufwertung =
     inStorageGrid && state !== null && item.type === "equipment" && isUpgradeMarkerEnabled() && isUpgradeOverEquipped(state, itemId, instance);

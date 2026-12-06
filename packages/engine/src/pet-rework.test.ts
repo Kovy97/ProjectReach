@@ -5,6 +5,9 @@ import {
   createElementalCounters,
   FREEZE_IMMUNITY_MS,
   PET_ECHO_FACTOR,
+  petAverageHit, // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A (ersetzt petPctHpBase)
+  petCritHit,
+  petDotMagnitude,
   TICK_MS,
   type ContentDB,
   type GameState,
@@ -13,7 +16,7 @@ import {
 } from "@hearthforge/shared";
 import { createGame } from "./state";
 import { computeStats } from "./character";
-import { combatStep, startCombat } from "./combat";
+import { combatStep, petArmorFactor, startCombat } from "./combat";
 import { advance, effectiveActionDurationMs } from "./tick";
 import { effectiveGrowMs } from "./farming";
 import { addItem, itemCount } from "./inventory";
@@ -362,6 +365,11 @@ function quietStep(s: GameState, c: ContentDB): void {
   combatStep(s, c);
 }
 
+/** claude:2026-12-05T10:49:22+01:00 — 1.5 P7: Rüstungsfaktor eines direkten Begleiter-Treffers gegen das Trainings-Huhn (wie dein Treffer). */
+function chickenArmor(s: GameState, c: ContentDB): number {
+  return petArmorFactor(c.monsters.chicken!.defense * (1 - computeStats(s, c).armorPen));
+}
+
 function runUntil(s: GameState, c: ContentDB, max: number, pred: () => boolean): boolean {
   for (let i = 0; i < max; i++) {
     quietStep(s, c);
@@ -374,7 +382,7 @@ const petLogs = (s: GameState, ability: string) =>
   s.combat.log.filter((e) => e.kind === "petAbility" && e.ability === ability);
 
 describe("1.3.0 Kampf-Fähigkeiten: neue Effektarten sind angewandt", () => {
-  it("currentHpStrike (Kiemenfäule „Sog“): 16 % der AKTUELLEN Gegner-LP", () => {
+  it("currentHpStrike (Kiemenfäule „Sog“): Koeffizient × dein Treffer × aktuelle/max. Gegner-LP (1.5)", () => {
     const c = arena();
     const s = fighter(c, "gillrot");
     s.combat.enemyHp = 50_000;
@@ -385,14 +393,20 @@ describe("1.3.0 Kampf-Fähigkeiten: neue Effektarten sind angewandt", () => {
       return false;
     });
     expect(fired).toBe(true);
-    expect(petLogs(s, "currentHpStrike")[0]!.amount).toBe(Math.round(before * 0.16));
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (E8): Koeffizient × H × (aktuelle / max. LP) × Rüstungsfaktor.
+    const k = c.pets.gillrot!.combatAbility.value!;
+    expect(petLogs(s, "currentHpStrike")[0]!.amount).toBe(
+      Math.max(1, Math.round(k * petAverageHit(computeStats(s, c)) * (before / 100_000) * chickenArmor(s, c))),
+    );
   });
 
   it("crippleStrike (Leon): Krit-Treffer, danach 3 s lang −25 % Gegner-Angriffstempo", () => {
     const c = arena();
     const s = fighter(c, "booted_tomcat");
     expect(runUntil(s, c, 100, () => petLogs(s, "crippleStrike").length > 0)).toBe(true);
-    expect(petLogs(s, "crippleStrike")[0]!.amount).toBe(Math.round(100_000 * 0.05));
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (E7): Koeffizient × dein Krit-Treffer × Rüstungsfaktor.
+    const k = c.pets.booted_tomcat!.combatAbility.value!;
+    expect(petLogs(s, "crippleStrike")[0]!.amount).toBe(Math.max(1, Math.round(k * petCritHit(computeStats(s, c)) * chickenArmor(s, c))));
     expect(s.combat.petAbility.enemySlowMs).toBeGreaterThan(0);
     expect(s.combat.petAbility.enemySlowPct).toBe(0.25);
     s.combat.enemyTimerMs = 0;
@@ -414,12 +428,15 @@ describe("1.3.0 Kampf-Fähigkeiten: neue Effektarten sind angewandt", () => {
     const s = fighter(c, "slagfiend");
     expect(runUntil(s, c, 100, () => s.combat.enemyEffects.some((e) => e.type === "burn"))).toBe(true);
     const burn = s.combat.enemyEffects.find((e) => e.type === "burn")!;
-    expect(burn.magnitude).toBe(Math.round(100_000 * 0.012));
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (E4–E6): der Brand liegt als Begleiter-Anteil (Koeffizient × H je Sekunde), der eigene Anteil ist leer.
+    expect(burn.pet?.magnitude).toBe(petDotMagnitude(petAverageHit(computeStats(s, c)), c.pets.slagfiend!.combatAbility.value!));
+    expect(burn.magnitude).toBe(0);
     expect(burn.remainingMs).toBe(5000);
     expect(s.combat.elemental?.enemy.emberStacks).toBe(1);
     const tickDmg = (stacks: number): number => {
       s.combat.elemental!.enemy.emberStacks = stacks;
       burn.remainingMs = 4000;
+      burn.pet!.remainingMs = 4000; // claude:2026-12-05T10:49:22+01:00 — 1.5 P7: der Begleiter-Anteil trägt den Schaden
       s.combat.petAbility.timerMs = 0; // kein Auslösen in diesem Tick
       const hp = s.combat.enemyHp;
       quietStep(s, c);
@@ -430,7 +447,7 @@ describe("1.3.0 Kampf-Fähigkeiten: neue Effektarten sind angewandt", () => {
     expect(three / one).toBeCloseTo(1.2, 6);
   });
 
-  it("emberDetonate (Scheiterling): Brand + Zündung aller Glut-Stapel (Stapel × 3,5 % maxHp), danach 0 Stapel", () => {
+  it("emberDetonate (Scheiterling): Brand + Zündung aller Glut-Stapel (Stapel × Koeffizient × dein Treffer), danach 0 Stapel", () => {
     const c = arena();
     const s = fighter(c, "pyreling");
     s.combat.enemyEffects.push({ type: "burn", remainingMs: 60_000, magnitude: 1 });
@@ -438,7 +455,9 @@ describe("1.3.0 Kampf-Fähigkeiten: neue Effektarten sind angewandt", () => {
     s.combat.elemental.enemy.emberStacks = 3;
     expect(runUntil(s, c, 100, () => petLogs(s, "emberDetonate").length > 0)).toBe(true);
     // Der Brand des Scheiterlings zählt +1 ⇒ 4 Stapel; brennendes Ziel ⇒ Glut ×1,1.
-    expect(petLogs(s, "emberDetonate")[0]!.amount).toBe(Math.round(100_000 * 4 * 0.035 * 1.1));
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 P7: 4 Stapel × Koeffizient × H × Rüstungsfaktor × Glut 1,1.
+    const k = c.pets.pyreling!.combatAbility.value!;
+    expect(petLogs(s, "emberDetonate")[0]!.amount).toBe(Math.max(1, Math.round(4 * k * petAverageHit(computeStats(s, c)) * chickenArmor(s, c) * 1.1)));
     expect(s.combat.elemental.enemy.emberStacks).toBe(0);
     expect(s.combat.enemyEffects.some((e) => e.type === "burn")).toBe(true);
   });

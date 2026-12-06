@@ -61,6 +61,59 @@
   background: rgba(255, 255, 255, 0.07);
 }
 
+/* claude:2026-12-05T08:27:03+01:00 — 1.5 (P3, E4): Beute vorab lesbar. Noch nicht gefunden = Symbol und Name gedämpft, kleine Markierung statt „???“;
+   „nicht tragbar“ (Stufe zu niedrig) färbt nur die Anforderungs-Chips, die Zeile bleibt lesbar. */
+.bjw-loot-row.is-unfound .bjw-loot-icon .item-chip-img,
+.bjw-loot-row.is-unfound .bjw-loot-icon .item-chip-emoji {
+  opacity: 0.62;
+  filter: saturate(0.55);
+}
+.bjw-loot-row.is-unfound .bjw-loot-name {
+  color: var(--muted);
+}
+.bjw-loot-check.is-open {
+  background: rgba(20, 14, 8, 0.85);
+  border: 1px solid rgba(216, 192, 106, 0.55);
+  box-sizing: border-box;
+}
+.bjw-loot-unfound {
+  font-size: var(--fs-xs);
+  font-style: italic;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+/* claude:2026-12-05T08:34:12+01:00 — die globale .muted-Regel (19 px, components.css) schlug .bjw-loot-type; Typ, Anforderungen und Fund-Hinweis
+   halten jetzt dieselbe Größe wie der Name (Fenster: --fs-sm), damit die Zeile nicht umgekehrt gewichtet wirkt. */
+.bjw-loot-row .bjw-loot-type,
+.bjw-loot-row .bjw-loot-unfound,
+.bjw-loot-row .bjw-loot-req {
+  font-size: var(--fs-xs);
+}
+.loot-modal .bjw-loot-row .bjw-loot-type,
+.loot-modal .bjw-loot-row .bjw-loot-unfound,
+.loot-modal .bjw-loot-row .bjw-loot-req {
+  font-size: var(--fs-sm);
+}
+.bjw-loot-reqs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.bjw-loot-req {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.bjw-loot-req.is-met { color: #8fbf7a; }
+.bjw-loot-req.is-unmet { color: var(--danger); }
+.mc-loot-preview-icon.is-unfound,
+#root .mc-loot-preview-icon.is-unfound {
+  opacity: 0.6;
+  filter: saturate(0.55);
+}
+.loot-modal-legend { display: block; }
+
 /* Rarity nur als Streifen links (`rarityClass`, items.ts — dieselbe Klasse/Farbformel wie
    `ItemCell`/components.css `.item-cell.rarity-*`), hier auf die eigene `.bjw-loot-row` statt auf
    `.item-cell` selbst angewendet (kein ItemCell-Reuse nötig — die Zeile braucht eigenes

@@ -222,6 +222,11 @@ Aktive Referenz-Raten (Basis, ohne Boosts): `smelt_steel` 800/h · `smelt_runite
 **Urteil: 20/40/60 halten die ≤-30-%-Leitplanke überall — Anker unverändert übernehmen.** Absolut betrachtet liefert ein 1×-täglich-Spieler mit Wachturm III max. ~690 Barren/Tag, die aber ~2–3 h eigenes Erz+Kohle-Farmen als Input kosten — die Anlage ist input-limitiert und kann aktives Spiel nicht ersetzen.
 
 Spezifikation (bindend für die Umsetzung, hält Balance UND Guards sauber):
+> **Update 1.5 (claude:2026-12-05T11:47:31+01:00, Chef-Entscheide E2/E6 in `design/1.5/plan-1.5.md`):** Räucherhaus Stufe III verarbeitet
+> alle vier Koch-Gruppen (50 statt 31 Rezepte). Die neuen Gruppen laufen mit einer an die Rezeptdauer gekoppelten Rate,
+> höchstens 20 % der aktiven Grundrate (engine `refineRecipeRatePerHour`). Regel 1 gilt damit nur noch für Stufe I/II
+> und den Schmelzofen.
+
 1. **Nur 1-Input-Basisrezepte:** Schmelzofen nur `smelt_*` (Erz→Barren), Räucherhaus nur 1-Zutat-Rezepte (`cook_<fisch/fleisch>`). KEINE Mehr-Zutaten-Gerichte (Bankette/Eintöpfe bleiben aktives Kochen — das beste Essen bleibt handgemacht).
 2. Spieler wählt EIN aktives Rezept je Gebäude; Level-Anforderung des Rezepts muss erfüllt sein („beherrschte Rezepte").
 3. **Kein XP, kein Mastery-XP, keine Preservation, kein Doppelertrag, KEIN RNG-Zug** — strikt deterministisch 1 Output je Rezeptdurchlauf, Inputs zu exakten Rezeptmengen aus Bank/Inventar (Normalpfade). RNG-Sequenz bleibt bit-identisch → bestehende Determinismus-Fixtures unberührt.

@@ -16,8 +16,9 @@ import {
   PET_STEAL_MIN_LOOT_CHANCE,
   PET_WHOLE_LEVEL_KINDS,
 } from "@hearthforge/shared";
-import type { LocalizedString, PetCombatAbility, PetDef } from "@hearthforge/shared";
-import { formatPct2, formatSeconds1 } from "./format";
+import type { LocalizedString, PetCombatAbility, PetDef, PetHitStats } from "@hearthforge/shared";
+import { petAverageHit, petCritHit } from "@hearthforge/shared"; // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 Variante A
+import { formatDamage, formatNum, formatPct2, formatSeconds1 } from "./format";
 
 /**
  * Chef-Auftrag 27.08.2026 („Da fehlen mir Erklärungen zu den aktiven und passiven Skills der
@@ -40,6 +41,14 @@ type TrFn = (v: LocalizedString) => string;
  *  glatte Werte ohne Nullen-Schwanz). */
 function pct(fraction: number): string {
   return formatPct2(fraction);
+}
+
+/**
+ * claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (T1/T3): Koeffizient × dein Treffer als Zahl ohne Einheit (bis 3 Nachkommastellen, Trennzeichen der
+ * Spielsprache), z. B. 0.39 → "0,39"; der Text setzt „×“ dahinter. Keine „%“-Einheit mehr bei Treffer-Koeffizienten.
+ */
+function mult(v: number): string {
+  return formatNum(Math.round(v * 1000) / 1000);
 }
 
 /** ms → Sekunden-Text mit fester Dezimale, z.B. 4500 → "4,5" (wie `companions.interval`). */
@@ -90,13 +99,52 @@ export function passiveText(pet: PetDef, t: TFn, tr: TrFn, scale = 1): string {
 const CHARGED_KINDS = new Set<PetCombatAbility["kind"]>(["emergencyHeal", "deathSave"]);
 
 /**
+ * claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (T1): Live-Zahl einer Schadens-Fähigkeit aus deinen aktuellen Werten (`stats`, Teil von
+ * computeStats): Koeffizient × H bzw. × Krit-Treffer, wie engine/combat.ts `firePetAbility` rechnet (ohne Gegner-Rüstung, Glut und
+ * Rüstungsbruch, die erst am Ziel wirken). null für Fähigkeiten ohne Schaden aus deinem Treffer.
+ */
+function liveSentence(ce: PetCombatAbility, t: TFn, stats: PetHitStats): string | null {
+  const v = ce.value ?? 0;
+  const h = petAverageHit(stats);
+  const dmg = (n: number) => formatDamage(n);
+  switch (ce.kind) {
+    case "burstDamage":
+    case "lifestealBurst":
+    case "multiHit":
+      return t("petRework.live.hit").replace("{n}", dmg(v * h));
+    case "armorPierceHit":
+      return t("petRework.live.pierce").replace("{n}", dmg(v * h));
+    case "guaranteedCrit":
+    case "crippleStrike":
+      return t("petRework.live.hit").replace("{n}", dmg(v * petCritHit(stats)));
+    case "currentHpStrike":
+      return t("petRework.live.fullHp").replace("{n}", dmg(v * h));
+    case "onHitStatus":
+    case "delayedDot":
+      if (!ce.status || ce.status === "frost") return null;
+      return t("petRework.live.perSec").replace("{n}", dmg(v * h));
+    case "cripplingPoison":
+    case "emberBrand":
+    case "executeBleed":
+      return t("petRework.live.perSec").replace("{n}", dmg(v * h));
+    case "emberDetonate":
+      return t("petRework.live.perStack").replace("{n}", dmg(v * h));
+    default:
+      return null;
+  }
+}
+
+/**
  * Name der Fähigkeit + ein bis zwei Sätze mit Zahlen und Takt für die getriggerte Combat-Ability
  * (`pet.combatAbility`). Selbsttragend: enthält Name UND Takt (bzw. Abklingzeit).
+ * claude:2026-12-05T10:49:22+01:00 — 1.5 P7: mit `stats` (deine aktuellen Kampfwerte) hängt ein Satz mit der Live-Zahl an
+ * („Gerade etwa 340 Schaden je Treffer vor Rüstung.“). Der Deckel-Hinweis aus 1.4.2.3 ist entfallen (kein Gegner-LP-Bezug mehr).
  */
-export function abilityText(pet: PetDef, t: TFn, tr: TrFn): string {
+export function abilityText(pet: PetDef, t: TFn, tr: TrFn, stats?: PetHitStats): string {
   const ce = pet.combatAbility;
   const name = tr(ce.name);
-  const body = abilityBody(ce, t);
+  const live = stats ? liveSentence(ce, t, stats) : null;
+  const body = live ? `${abilityBody(ce, t)} ${live}` : abilityBody(ce, t);
   if (CHARGED_KINDS.has(ce.kind)) {
     return t("pet.ability.frameCharged").replace("{name}", name).replace("{body}", body);
   }
@@ -119,8 +167,10 @@ function statusBody(
     return t(`pet.ability.${key}.frost`).replace("{sec}", secs(durationMs));
   }
   const value = ce.value ?? 0;
+  // claude:2026-12-05T10:49:22+01:00 — 1.5 P7: `delayedDot` nennt den Koeffizienten ({mult}); der ungenutzte `onHitStatus`-Text (E10) bleibt bei {pct}.
   return t(`pet.ability.${key}`)
     .replace("{status}", t(`status.${ce.status}`))
+    .replace("{mult}", mult(value))
     .replace("{pct}", pct(value))
     .replace("{sec}", secs(durationMs));
 }
@@ -131,8 +181,9 @@ function abilityBody(ce: PetCombatAbility, t: TFn): string {
   switch (ce.kind) {
     case "stun":
       return t("pet.ability.stun").replace("{sec}", secs(value));
+    // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (T1/T3): Schadens-Arten nennen den Koeffizienten × deinen Treffer ({mult}).
     case "burstDamage":
-      return t("pet.ability.burstDamage").replace("{pct}", pct(value));
+      return t("pet.ability.burstDamage").replace("{mult}", mult(value));
     case "onHitStatus":
       return statusBody(ce, t, "onHitStatus", PET_ABILITY_STATUS_MS);
     case "delayedDot":
@@ -156,52 +207,50 @@ function abilityBody(ce: PetCombatAbility, t: TFn): string {
         .replace("{sec}", secs(PET_ABILITY_DEBUFF_MS))
         .replace("{pct}", pct(value));
     case "guaranteedCrit":
-      return t("pet.ability.guaranteedCrit").replace("{pct}", pct(value));
+      return t("pet.ability.guaranteedCrit").replace("{mult}", mult(value));
     case "wardRestore":
       // claude:2026-10-18T02:00:00+02:00 — 1.3.0: Gutschrift = value × maxHp (gedeckelt bei maxWard).
       return t("pet.ability.wardRestoreHp").replace("{pct}", pct(value));
     case "lifestealBurst":
-      return t("pet.ability.lifestealBurst").replace(/\{pct\}/g, pct(value));
+      // claude:2026-12-05T10:49:22+01:00 — 1.5 P7 (E3): Heilung eigenes Feld (`healValue`, Prozent der max. HP).
+      return t("pet.ability.lifestealBurst").replace("{mult}", mult(value)).replace("{heal}", pct(ce.healValue ?? 0));
     case "enemyAttackDelay":
       return t("pet.ability.enemyAttackDelay").replace("{sec}", secs(value));
     case "blockNextEnemyHit":
       return t("pet.ability.blockNextEnemyHit");
     case "armorPierceHit":
-      return t("pet.ability.armorPierceHit").replace("{pct}", pct(value));
-    case "multiHit": {
-      const total = value * PET_ABILITY_MULTIHIT_COUNT;
+      return t("pet.ability.armorPierceHit").replace("{mult}", mult(value));
+    case "multiHit":
       return t("pet.ability.multiHit")
         .replace("{count}", String(PET_ABILITY_MULTIHIT_COUNT))
-        .replace("{pct}", pct(value))
-        .replace("{total}", pct(total));
-    }
+        .replace("{mult}", mult(value));
     // ── claude:2026-10-18T02:00:00+02:00 — 1.3.0 Begleiter-Rework (Werte aus shared-Konstanten) ──
     case "currentHpStrike":
-      return t("pet.ability.currentHpStrike").replace("{pct}", pct(value));
+      return t("pet.ability.currentHpStrike").replace("{mult}", mult(value));
     case "crippleStrike":
       return t("pet.ability.crippleStrike")
-        .replace("{pct}", pct(value))
+        .replace("{mult}", mult(value))
         .replace("{sec}", secs(PET_CRIPPLE_SLOW_MS))
         .replace("{slow}", pct(PET_CRIPPLE_SLOW_PCT));
     case "cripplingPoison":
       return t("pet.ability.cripplingPoison")
-        .replace("{pct}", pct(value))
+        .replace("{mult}", mult(value))
         .replace("{sec}", secs(PET_ABILITY_STATUS_MS))
         .replace("{slow}", pct(PET_POISON_SLOW_PCT));
     case "emberBrand":
       return t("pet.ability.emberBrand")
-        .replace("{pct}", pct(value))
+        .replace("{mult}", mult(value))
         .replace("{sec}", secs(ce.durationMs ?? PET_EMBER_BRAND_MS))
         .replace("{bonus}", pct(PET_EMBER_BRAND_STACK_BONUS))
         .replace("{max}", String(EMBER_MAX_STACKS));
     case "emberDetonate":
       return t("pet.ability.emberDetonate")
-        .replace("{burn}", pct(ce.burnValue ?? 0))
+        .replace("{burn}", mult(ce.burnValue ?? 0))
         .replace("{sec}", secs(PET_EMBER_DETONATE_BURN_MS))
-        .replace("{pct}", pct(value));
+        .replace("{mult}", mult(value));
     case "executeBleed":
       return t("pet.ability.executeBleed")
-        .replace("{pct}", pct(value))
+        .replace("{mult}", mult(value))
         .replace("{sec}", secs(PET_ABILITY_STATUS_MS))
         .replace("{below}", pct(PET_EXECUTE_BLEED_BELOW));
     case "frostBite":

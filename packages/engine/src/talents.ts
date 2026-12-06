@@ -6,7 +6,7 @@ import type {
   TalentNodeDef,
   TalentTreeDef,
 } from "@hearthforge/shared";
-import { TALENT_EFFECT_AGGREGATION, defaultPrestigeState } from "@hearthforge/shared";
+import { TALENT_EFFECT_AGGREGATION, defaultPrestigeState, prestigeRegularCount } from "@hearthforge/shared";
 import { levelFromXp } from "./leveling";
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -39,7 +39,8 @@ export function talentRank(state: GameState, treeId: string, nodeId: string): nu
 export function talentTreeUnlocked(state: GameState, tree: TalentTreeDef): boolean {
   const u = tree.unlock;
   if (u.skill !== undefined && levelFromXp(state.skills[u.skill]?.xp ?? 0) < (u.level ?? 0)) return false;
-  if (u.prestigeCount !== undefined && (state.prestige?.count ?? 0) < u.prestigeCount) return false;
+  // claude:2026-12-05T10:17:08+01:00 — SAVE 105: nur reguläre Stürze (erzwungene vor der Freischaltung zählen nicht).
+  if (u.prestigeCount !== undefined && prestigeRegularCount(state) < u.prestigeCount) return false;
   return true;
 }
 

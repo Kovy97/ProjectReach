@@ -5,11 +5,12 @@
  * kompakte Statusleiste (hs-strip) in App.tsx. Styles: styles/classic-chrome.css (.layout--classic).
  */
 import { stopReasonKey } from "../util/stopReason";
+import { RunModeBadge } from "./RunModeBadge"; // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5)
 import { SkillEventChip } from "./SkillEventChip"; // claude:2026-10-25T01:30:00+02:00
 import { EstatesNote, IdleOrEstates, useEstatesNote } from "./EstatesNote"; // claude:2026-10-23T19:10:00+02:00 — Ländereien (1.4.0)
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { content } from "@hearthforge/content";
-import { combatLevel, computeStats, dungeonRunProgress, effectiveActionDurationMs, effectiveCapacity, levelFromXp, stopCombat, usedCapacityUnits, xpForLevel } from "@hearthforge/engine";
+import { combatLevel, computeStats, dungeonRunProgress, effectiveActionDurationMs, effectiveCombatMonster, effectiveCapacity, levelFromXp, stopCombat, usedCapacityUnits, xpForLevel } from "@hearthforge/engine";
 import type { GameState, SkillId } from "@hearthforge/shared";
 import { activeStanceMods } from "@hearthforge/shared";
 import { computeActionRate, formatEta } from "../util/actionRate";
@@ -346,7 +347,7 @@ function HeaderCharacterInfo(): JSX.Element {
 
   return (
     <div className="header-charinfo">
-      <span className="header-charinfo-name">{name}</span>
+      <span className="header-charinfo-name">{name}</span><RunModeBadge size="sm" /> {/* claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5) */}
       <span className="header-charinfo-stats">
         <span className="header-charinfo-stat header-charinfo-stat--combat">
           {CHARINFO_COMBAT_ICON_URL
@@ -425,7 +426,7 @@ function GameStats({
   // Activity label
   let activity: JSX.Element;
   if (inCombat) {
-    const m = content.monsters[monsterId!];
+    const m = effectiveCombatMonster(state, content) ?? content.monsters[monsterId!]; // claude:2026-12-05T11:20:00+01:00 — Hardmode (1.5): LP-Leiste gegen die effektive Instanz (Hardmode-LP, Elite, Turm, Raid)
     // Chef-Fix (Kampf-Titelzeile): die HP-Übersicht saß vorher als eigene Zeile ÜBER dieser
     // Aktivitäts-Zeile — im Kampf brauchte .game-stats dadurch 3 Zeilen statt der sonst üblichen
     // 2 (Aktivität + Bags/Gold/Slayer/Stop), was die Title-Bar im Kampf höher hielt, als sie sein

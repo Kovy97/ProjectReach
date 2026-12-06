@@ -55,6 +55,13 @@
   max-width: 920px;
 }
 
+.prestige-scene-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  max-width: 100%;
+}
 .prestige-balance {
   display: inline-flex;
   align-items: center;
@@ -94,6 +101,53 @@
   margin-left: var(--sp-2);
   padding-left: var(--sp-3);
   border-left: 1px solid rgba(216, 192, 106, 0.22);
+}
+/* claude:2026-12-05T08:26:27+01:00 — 1.5 (P3b): Narben-Vorschau neben dem Stand; gleiche Holzrahmen-Optik wie .prestige-balance, Gold nur für die Zahl. */
+.prestige-now {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: 6px 16px;
+  min-height: 48px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: var(--frame-w);
+  border-image-source: url("../assets/ui/citadel/9-slice-box-3/wooden_frame_with_corners_seamless.webp");
+  border-image-slice: 28 28 28 28;
+  border-image-width: 2.15 1.87 2.15 1.87;
+  border-image-repeat: round;
+  background:
+    linear-gradient(rgba(34, 18, 8, 0.82), rgba(34, 18, 8, 0.82)),
+    url("../assets/bg_black.webp") repeat;
+  color: var(--text);
+}
+.prestige-now-text {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.prestige-now-label {
+  font-family: var(--font-head);
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--text);
+}
+.prestige-now-note {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  max-width: 24ch;
+}
+.prestige-now-amount {
+  font-family: var(--font-head);
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--gold, #d8c06a);
+}
+.prestige-now.is-locked .prestige-now-amount {
+  color: var(--muted);
 }
 .prestige-scar-glyph {
   flex-shrink: 0;
@@ -1071,4 +1125,10 @@
   flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
+}
+
+/* claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: Hinweis „Aschegebunden: nur Fortschritt zählt“ an der Narben-Vorschau; breiter als der Sperr-Hinweis. */
+.prestige-now-note--ash {
+  max-width: 34ch;
+  color: #e3a88d;
 }

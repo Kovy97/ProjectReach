@@ -6,6 +6,7 @@ import { ARCHETYPES, parsePortraitId, portraitIdFor } from "../playerRoster";
 import type { ArchetypeGroup, Race, Sex } from "../playerRoster";
 import { processPortraitFile } from "../util/portraitUpload";
 import { PortraitPickerModal } from "../components/PortraitPickerModal";
+import { RunModeSelect } from "../components/RunModeSelect"; // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): Moduswahl als letzter Schritt
 import { useGameControl } from "../game/GameContext";
 import { useI18n } from "../i18n";
 import { runWithScreenFade } from "../util/screenFade";
@@ -147,6 +148,7 @@ export function CharacterCreation(): JSX.Element {
   const [sex, setSex] = useState<Sex>("m");
   const [startingStyle, setStartingStyle] = useState<WeaponStyle>("melee");
   const [showGallery, setShowGallery] = useState(false);
+  const [showModeSelect, setShowModeSelect] = useState(false); // claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): Vollbild-Moduswahl nach „Abenteuer beginnen“
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
@@ -373,17 +375,28 @@ export function CharacterCreation(): JSX.Element {
           <button
             className="btn-iron creation-start"
             disabled={!canStart}
-            onClick={() =>
-              void runWithScreenFade(() =>
-                createCharacter({ name, portrait: portraitId, startingStyle, starterKit: true }),
-              )
-            }
+            onClick={() => setShowModeSelect(true)}
           >
             <span>{t("creation.start")}</span>
             <small>{t("creation.beginHint").replace("{name}", heroName).replace("{style}", styleLabel)}</small>
           </button>
         </div>
       </div>
+
+      {/* claude:2026-12-05T11:38:55+01:00 — Hardmode (1.5): der letzte Schritt der Erstellung. Erst die Bestätigung hier legt den Charakter an; „Zurück“ führt ins Formular. */}
+      {showModeSelect && (
+        <RunModeSelect
+          context="creation"
+          initial={{ runMode: "normal", ashbound: false }}
+          confirmLabel={t("hardmode.confirm.creation")}
+          onBack={() => setShowModeSelect(false)}
+          onConfirm={(choice) =>
+            void runWithScreenFade(() =>
+              createCharacter({ name, portrait: portraitId, startingStyle, starterKit: true, runMode: choice.runMode, ashbound: choice.ashbound }),
+            )
+          }
+        />
+      )}
 
       {showGallery && (
         <PortraitPickerModal

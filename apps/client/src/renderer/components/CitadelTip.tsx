@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, DragEvent, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -61,6 +61,14 @@ const RIGHT_MIN_SPACE = 260; // grobe Mindestbreite fürs "right"-Placement, son
  * `max-width` ist bekannt, die Ränder werden mit einem groben, aber sicheren Abstand geklammert).
  */
 export function CitadelTip({ rect, placement = "auto", glow = false, glowColor, className, children }: CitadelTipProps): JSX.Element {
+  // claude:2026-12-06T12:57:26+01:00 — Abschluss-Prüflauf 1.5, 06.12.: ragt der Tooltip oben über den Fensterrand (hohe Tipps unter der Kopfleiste), nach dem Messen nach unten kippen.
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const [flipDown, setFlipDown] = useState(false);
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!el || placement === "right" || rect.top <= 96) return;
+    setFlipDown(rect.top - 8 - el.offsetHeight < 4);
+  }, [rect.top, placement, children]);
   let style: CSSProperties;
   if (placement === "right") {
     const spaceRight = window.innerWidth - rect.right;
@@ -73,7 +81,7 @@ export function CitadelTip({ rect, placement = "auto", glow = false, glowColor, 
     };
   } else {
     const cx = rect.left + rect.width / 2;
-    const above = rect.top > 96; // genug Platz oben? sonst nach unten kippen (nie unterm Cursor/Element)
+    const above = rect.top > 96 && !flipDown; // genug Platz oben? sonst nach unten kippen (nie unterm Cursor/Element)
     style = {
       position: "fixed",
       left: Math.min(Math.max(cx, EDGE_MARGIN), window.innerWidth - EDGE_MARGIN),
@@ -83,7 +91,7 @@ export function CitadelTip({ rect, placement = "auto", glow = false, glowColor, 
   }
   if (glow || glowColor) (style as Record<string, string>)["--attr-color"] = glowColor ?? "var(--gold)";
   return createPortal(
-    <div className={`ct-tip${glow ? " ct-tip-glow" : ""}${className ? ` ${className}` : ""}`} role="tooltip" style={style}>
+    <div ref={tipRef} className={`ct-tip${glow ? " ct-tip-glow" : ""}${className ? ` ${className}` : ""}`} role="tooltip" style={style}>
       {children}
     </div>,
     document.body,

@@ -1,0 +1,5 @@
+=== TITEL ===
+Grim Reach 1.4.2.3 - Hotfix
+
+=== TEXT (BBCode) ===
+[p]Caçadores,[/p][p]mais duas correções a partir dos relatos de vocês:[/p][list][*][p][b]Dano dos companheiros:[/b] companheiros que causam uma parte da vida do inimigo não crescem mais sem limite. Agora eles contam no máximo 150× o seu maior golpe como vida do inimigo. Contra a maioria dos inimigos nada muda. Na Torre do Paragon e contra os chefes de raide mais resistentes, agora é o seu próprio dano que define o limite, então o seu equipamento volta a importar. Seu progresso na torre e tudo o que você ganhou lá continuam seus. Uma reformulação maior dos companheiros virá em uma atualização futura.[/p][/*][*][p][b]Machados:[/b] machados são arma e ferramenta ao mesmo tempo, por isso pediam Ataque. Como ferramenta de Corte de Lenha, agora basta o mesmo nível em Corte de Lenha: um machado que pede Ataque 60 também funciona com Corte de Lenha 60. Para lutar com ele você ainda precisa de Ataque.[/p][/*][/list][p][b]Obrigado por cada relato. Continuem mandando.[/b][/p]

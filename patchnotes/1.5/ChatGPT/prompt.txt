@@ -1,0 +1,89 @@
+=== UPDATE-KAPSEL 1.5 „ASHBOUND“ – CHATGPT-PROMPTS ===
+
+So gehst du vor (dieser Teil wird nicht mitkopiert):
+1. Neuen ChatGPT-Chat öffnen und die Bilder 1 bis 5 aus diesem Ordner anhängen:
+   1-stil-pinselfuehrung.png    Pinselführung (Hauptmenü-Gemälde), wichtigste Referenz für den Look
+   2-umgebung-aschefelder.png   Ort: die Aschefelder, die Heimat des Aschtyrannen
+   3-gegner-aschtyrann.png      Gegner: der Aschtyrann (Ash Tyrant), Zonenboss der Aschefelder
+   4-begleiter-aasschwinge.png  Begleiter: die Aasschwinge (Carrionwing)
+   5-held.png                   Held: Veteran in Platte aus der Charakterauswahl
+2. PROMPT A einfügen (Event-Cover 16:9, Ziel 800×450).
+3. Im selben Chat PROMPT B einfügen (Event-Header, Ziel 1920×622).
+4. Logo und Titel: Das Gemälde kommt bewusst ohne Schrift. Leg die fertigen Bilder als „cover-roh.png“ und
+   „header-roh.png“ in diesen Ordner. Ich setze dann das echte Logo (6-logo-grim-reach.png) und
+   „Update 1.5 · Ashbound“ gestochen scharf und in beiden Zielgrößen drauf. Willst du es lieber direkt in
+   ChatGPT machen, nimm PROMPT C; ChatGPT zeichnet Logos dabei oft leicht um, also Buchstaben genau prüfen.
+
+
+--------------------------------------------------------------------------------------------------------------
+PROMPT A – Event-Cover 16:9
+--------------------------------------------------------------------------------------------------------------
+
+I'm attaching five reference images. Paint a new key art from them for the Steam update capsule of our
+dark-fantasy idle RPG Grim Reach, update 1.5 "Ashbound". Landscape format, 16:9.
+
+How to use the references:
+- Image 1 is the painting technique. Copy exactly this way of painting: broad, angular, clearly visible brush
+  strokes, broken and overlapping patches of color, large simplified masses of light and shadow, selective
+  edges. Bright and luminous with strong value contrast, never muddy. This is the most important reference
+  for the look. Do not copy its green landscape, only the brushwork and the light.
+- Image 2 is the place: the Ashfields. A grey ash plain with charred tree stumps, dead thorny branches,
+  smouldering cracks in the ground and smoking volcanic mountains under a heavy storm sky. Use this place,
+  painted in the technique of image 1 and a little brighter.
+- Image 3 is the enemy, the Ash Tyrant. Keep its design faithful: a towering humanoid of charred, black,
+  scaly skin cracked with glowing orange ember veins, a crown of jagged dark horns, glowing eyes, spiked
+  bronze-black shoulder armor, long hooked claws, chains and a skull buckle hanging from its belt, and a
+  huge tattered cloak that dissolves into ash and embers. Repaint it in the technique of image 1, do not
+  paste it in.
+- Image 4 is our companion, the Carrionwing. Keep its design: a black, ragged carrion bird with a pale,
+  skull-like beak and head, wing feathers bound with bone spikes and rusty wire, bony talons. Repaint it in
+  the technique of image 1.
+- Image 5 is the hero. Keep the outfit: dark, worn plate armor over chainmail, a dark tabard with a pale
+  cross and red borders, a tattered dark red cloak, a longsword and a kite shield with a bronze cross.
+  Veteran presence, confident stance. His armor and weapons only reflect the light, they never glow or
+  shimmer.
+
+Scene: The Ash Tyrant towers over the Ashfields, about three times the hero's height, striding out of smoke
+and drifting ash with one clawed hand raised, its cloak streaming into embers on the wind. On a low rise in
+the foreground, the hero stands his ground with shield raised and sword ready, seen from behind at a
+three-quarter angle, so we look past his shoulder at the Tyrant. The Carrionwing dives in beside him with
+wings spread, attacking the Tyrant. Grey ash flakes drift through the whole scene. Behind the Tyrant, warm
+low sunlight breaks through the storm clouds and rims both figures with light. The mood: a fight you might
+not survive, faced anyway.
+
+Composition: the Ash Tyrant fills the right half. The hero and the Carrionwing are in the lower left and
+center foreground. Keep the upper left area (about the left 45% of the width and the top 40% of the height)
+calm, with only sky, smoke and ash and no important detail, because a logo and title will be placed there
+later. Both silhouettes must stay clear and readable even when the image is shown small.
+
+Do not include: any text, letters, numbers, logos, signatures or watermarks; glow, shimmer or magical light
+on the hero's armor or weapons; light beams, sparkles or lens flares; changes to the designs of the Ash
+Tyrant or the Carrionwing; a photographic or smooth digital render look; a dark, underexposed image.
+
+
+--------------------------------------------------------------------------------------------------------------
+PROMPT B – Event-Header, sehr breit (ca. 3:1)
+--------------------------------------------------------------------------------------------------------------
+
+Now paint the same scene as a very wide panoramic banner, about 3 to 1 (1920 × 622), with the same five
+references, the same painting technique and the same light.
+
+Layout for the wide format: the Ash Tyrant on the right third, towering and fully readable from the head
+down to at least the waist. The hero and the Carrionwing on the left third, the hero seen from behind at a
+three-quarter angle facing right toward the Tyrant. The middle third stays calm, with only the ash plain,
+smoke and the storm sky breaking into warm light, because a logo and title will be placed there later. Grey
+ash drifts across the whole banner.
+
+Same rules: no text, letters, numbers, logos or watermarks; no glow or shimmer on the hero's gear; no light
+beams, sparkles or lens flares; the creature designs stay faithful; bright, never muddy.
+
+
+--------------------------------------------------------------------------------------------------------------
+PROMPT C – nur falls ChatGPT Logo und Titel selbst setzen soll (vorher 6-logo-grim-reach.png anhängen)
+--------------------------------------------------------------------------------------------------------------
+
+Add the attached logo to the upper left of the cover image, about 40% of the image width, with a small
+margin to the edges. Use the logo exactly as it is: do not redraw, restyle, recolor or change any of its
+letters. Directly below the logo, add the line "UPDATE 1.5 · ASHBOUND" in pale, bone-white serif capitals
+that match the carved lettering of the logo, with a soft dark shadow so it stays readable over the sky.
+Change nothing else in the painting.

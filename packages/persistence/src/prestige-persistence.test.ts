@@ -25,7 +25,10 @@ import { erwarteSave99Flaechen } from "./save99-test-helper"; // claude:2026-10-
 import { erwarteSave100Flaechen } from "./save100-test-helper"; // claude:2026-10-30T22:28:00+01:00 — SAVE 100
 import { erwarteSave101Flaechen } from "./save101-test-helper"; // claude:2026-10-31T11:46:28+01:00 — SAVE 101
 import { erwarteSave103Flaechen } from "./save103-test-helper"; // claude:2026-10-31T16:08:21+01:00 — SAVE 103
+import { erwarteSave106Flaechen } from "./save106-test-helper"; // claude:2026-12-05T10:49:22+01:00 — SAVE 106
+import { erwarteSave107Flaechen } from "./save107-test-helper"; // claude:2026-12-06T11:27:59+01:00 — SAVE 107
 import { erwarteSave102Flaechen } from "./save102-test-helper"; // claude:2026-10-31T14:58:54+01:00 — SAVE 102
+import { erwarteSave105Flaechen } from "./save105-test-helper"; // claude:2026-12-05T09:16:45+01:00 — SAVE 105
 import { deserialize, serialize } from "./index";
 
 // claude:2026-10-17T23:30:00+02:00 — Prestige-Fundament (SAVE 88, 1.3 Welle B1): Migration v87 → v88,
@@ -105,6 +108,8 @@ describe("Sanitize prestige", () => {
       ],
       paid: { pets: [], bestiary: [], ap: 0, raids: [] }, // claude:2026-10-30T19:01:00+01:00 — SAVE 99: Hauptbuch fehlt ⇒ leer (E2)
       respec142: null, // claude:2026-10-31T14:58:54+01:00 — SAVE 102: Beleg fehlt ⇒ null
+      runMode: "normal", // claude:2026-12-05T09:16:45+01:00 — SAVE 105: fehlt ⇒ Normalmodus, nicht aschegebunden
+      ashbound: false,
     });
   });
 
@@ -138,7 +143,7 @@ describe("Sanitize prestige", () => {
       { count: 2, points: 50, totalLevel: 1050, skills99: 4, activePlayMs: 20, tally: {
         playMs: 10, chronicleChapter: 23, questsClaimed: 31, kills: 500, dungeons: 2, achievements: 7, petsFound: 1, slayerTasks: 4, paragonBest: 15, gold: 123_456,
       } },
-    ], respec142: null }; // claude:2026-10-31T14:58:54+01:00 — SAVE 102: ohne Rückgabe-Beleg
+    ], respec142: null, runMode: "normal", ashbound: false }; // claude:2026-10-31T14:58:54+01:00 — SAVE 102: ohne Rückgabe-Beleg; claude:2026-12-05T09:16:45+01:00 — SAVE 105
     const at = 1_760_000_000_000;
     const once = serialize(deserialize(serialize(s, at), content, at)!.state, at);
     const twice = serialize(deserialize(once, content, at)!.state, at);
@@ -209,6 +214,9 @@ describe("v88-Vault-Fixture (nach einem echten Aufstieg gepinnt)", () => {
     erwarteSave100Flaechen(erwartet.state); // claude:2026-10-30T22:28:00+01:00 — SAVE 100 (1.4.2): leeres Kaufbuch, Gebührenschein-Schalter aus
     erwarteSave101Flaechen(erwartet.state); // claude:2026-10-31T11:46:28+01:00 — SAVE 101 (1.4.2): keine angepinnten Rezepte
     erwarteSave103Flaechen(erwartet.state); // claude:2026-10-31T16:08:21+01:00 — SAVE 103 (1.4.2): drei leere Warteschlangen-Vorlagen
+    erwarteSave106Flaechen(erwartet.state, s); // claude:2026-12-05T10:49:22+01:00 — SAVE 106 (1.5): Neuverteilungs-Gutscheine
+    erwarteSave107Flaechen(erwartet.state); // claude:2026-12-06T11:27:59+01:00 — SAVE 107 (1.5 Spieler-Test): kein Turm-Hinweis, Startpunkt unverändert
+    erwarteSave105Flaechen(erwartet.state); // claude:2026-12-05T09:16:45+01:00 — SAVE 105 (1.5): Normalmodus, nicht aschegebunden
     // claude:2026-10-31T14:58:54+01:00 — SAVE 102: Nachzahlung der Sammlung (rotbark + cragmaw = 8 Narben) samt Hauptbuch und Beleg; nichts zurückzugeben.
     erwartet.state.prestige.points += 8;
     erwartet.state.prestige.paid.pets = ["rotbark", "cragmaw"];
@@ -223,7 +231,7 @@ describe("v88-Vault-Fixture (nach einem echten Aufstieg gepinnt)", () => {
     const stateKeys = Object.keys(raw.state);
     expect(stateKeys.filter((k) => !(k in PRESTIGE_STATE_FIELDS))).toEqual([]);
     // claude:2026-10-24T17:05:00+02:00 — Felder späterer Versionen fehlen im v88-Pin naturgemäß (SAVE 90: lockedItems).
-    const SPAETER = ["lockedItems", "eventRng", "skillEvents", "workOrders", "raid", "slayerAutoTask", "tokenShopLedger", "pinnedRecipes", "queueTemplates"]; // SAVE 90/92/93/96 (claude:2026-10-25T10:32:00+01:00), 100 (claude:2026-10-30T22:28:00+01:00), 101 (claude:2026-10-31T11:46:28+01:00), 103 (claude:2026-10-31T16:08:21+01:00)
+    const SPAETER = ["lockedItems", "eventRng", "skillEvents", "workOrders", "raid", "slayerAutoTask", "tokenShopLedger", "pinnedRecipes", "queueTemplates", "respecVouchers", "towerReworkNotice"]; // claude:2026-12-06T11:27:59+01:00 — + SAVE 107; claude:2026-12-05T10:49:22+01:00 — + SAVE 106; SAVE 90/92/93/96 (claude:2026-10-25T10:32:00+01:00), 100 (claude:2026-10-30T22:28:00+01:00), 101 (claude:2026-10-31T11:46:28+01:00), 103 (claude:2026-10-31T16:08:21+01:00)
     expect(Object.keys(PRESTIGE_STATE_FIELDS).filter((k) => !stateKeys.includes(k) && !SPAETER.includes(k))).toEqual([]);
     const charKeys = Object.keys(raw.state.character);
     expect(charKeys.filter((k) => !(k in PRESTIGE_CHARACTER_FIELDS))).toEqual([]);

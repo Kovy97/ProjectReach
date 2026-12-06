@@ -705,10 +705,17 @@
   }
 }
 
-/* claude:2026-10-31T16:34:28+01:00 — Ideen-Welle 1.4.2: Scherbenaltar vor der Freischaltung, grau und nicht klickbar. */
+/* claude:2026-10-31T16:34:28+01:00 — Ideen-Welle 1.4.2: Scherbenaltar vor der Freischaltung, grau.
+   claude:2026-12-05T08:26:27+01:00 — 1.5: weiter anklickbar (Altar zeigt Voraussetzungen und Narben-Vorschau), darum Zeiger statt Sperrzeiger. */
 .sb-skill-btn--locked,
 #root .sb-skill-btn--locked {
   filter: grayscale(1) brightness(0.7);
   opacity: 0.6;
-  cursor: not-allowed;
+  cursor: pointer;
+}
+.sb-skill-btn--locked:hover,
+#root .sb-skill-btn--locked:hover,
+.sb-skill-btn--locked.active,
+#root .sb-skill-btn--locked.active {
+  opacity: 0.85;
 }

@@ -1,34 +1,69 @@
 UPLOAD FERTIG
 =============
 
-Grim Reach 1.4.1 "The Hunt Goes On" liegt im Depot.
+HOTFIX 1.4.2.2 liegt im Depot (06.11.2026, 18:10):
 
-  BuildID     26201820   (ersetzt 26188629 = 1.4.0)
-  Zeit        25.10.2026, 20:03 (steamcmd-Zeitstempel)
+  BuildID     26490307   (ersetzt 26360063 = 1.4.2.1)
+  Inhalt      Rueckkehr aus der Taskleiste ohne Bericht, Begleiter-Spur-Nachzahlung (SAVE 104),
+              DoT-Anzeige, Kistentexte, abgeholte Tagesaufgaben, Interface-Groesse 70-100 %
+              (Optionen -> Anzeige), Saatkatalog/Gegnerkarten bei hoher Windows-Skalierung,
+              Rezeptreihenfolge (Daemmergewebe vor Runenwirk, Leerenstahl).
+  setlive     LEER - Build 26490307 in Steamworks auf "default" live setzen
+  Git         main = Tag v1.4.2.2 = 0a61522 (gepusht)
+  Geprueft    Paket nach dem Commit erneut geprueft: Renderer-JS/CSS bytegleich mit dem Build, keine Quelldatei
+              nach dem Build geaendert, Anzeigeversion 1.4.2.2, Interface-Groesse und Rezeptreihenfolge im Bundle,
+              kein Werkstatt-/Synty-Code.
+  Post        G:\GameDev\patchnotes\1.4.2.2\  (7 Sprachen, Titel + BBCode)
+
+Darunter der Stand von 1.4.2.1:
+
+HOTFIX 1.4.2.1 liegt im Depot (01.11.2026, 13:25):
+
+  BuildID     26360063   (ersetzt 26359632 = 1.4.2)
+  Inhalt      "Heute nicht" / "Not Today": Sieg mit hoechstens 20 % Leben statt 5 %.
+              Im Spiel steht ueberall Version 1.4.2.1 (Paketversion intern weiter 1.4.2).
+  setlive     LEER - Build 26360063 in Steamworks auf "default" live setzen
+  Git         main = Tag v1.4.2.1 = 10b4edd (gepusht)
+  Geprueft    Typecheck shared/content/engine, Content 483, Engine 2355 (24 uebersprungen), Paket gebaut,
+              Anzeigeversion 1.4.2.1 und neuer Erfolgstext im Bundle nachgewiesen, Rest bytegleich.
+  Post        G:\GameDev\patchnotes\1.4.2.1\  (7 Sprachen, Titel + BBCode)
+
+Darunter der Stand von 1.4.2 (gilt weiter, ausser BuildID):
+
+Grim Reach 1.4.2 "Cinderfall Reborn" liegt im Depot.
+
+  BuildID     26359632   (ersetzt 26201820 = 1.4.1)
+  Zeit        01.11.2026, 12:40 (steamcmd-Zeitstempel)
   Depot       4915451 (App 4915450)
-  Paket       apps/client/release/win-unpacked, Version 1.4.1
+  Paket       apps/client/release/win-unpacked, Version 1.4.2 (ohne ASSET_LAB/SYNTY_UI)
   setlive     LEER - der Build ist NICHT live, das schaltest du in Steamworks
-  Git         main = Tag v1.4.1 = 2780d29 (GitHub Kovy97/ProjectReach), Branch update-1.4.1 gepusht
+  Git         main = Tag v1.4.2 = f7a6495 (GitHub Kovy97/ProjectReach), Branch update-1.4.2 gepusht
 
 Verifiziert ueber die steamcmd-Ausgabe:
-"Successfully finished AppID 4915450 build (BuildID 26201820)."
+"Successfully finished AppID 4915450 build (BuildID 26359632)."
 
 Vor dem Upload geprueft (auf genau diesem Stand):
-  Typecheck 5/5, Engine 2188 (24 uebersprungen), Content 483, Persistence 598 inkl. Save-Vault
-  (neu: v98-synthetic-1.4.1), Client 305, Produktions-Build gruen. Im Paket nachgewiesen: Version 1.4.1,
-  Renderer-JS und -CSS bytegleich mit dem frischen Build, neue Knopf-Texturen und Rahmen enthalten.
-  SAVE_VERSION 98 (Migrationen v96 Slayer-Gutschrift, v97 gestufte Auftraege, v98 feste Variantenzellen).
+  Typecheck 5/5, Engine 2355 (24 uebersprungen), Content 483, Persistence 663 inkl. Save-Vault
+  (v99-v103-synthetic-1.4.2), Client 320, Produktions-Build gruen. Im Paket nachgewiesen: Version 1.4.2,
+  Renderer-JS und -CSS bytegleich mit dem frischen Build, kein Werkstatt-/Synty-Code, Painterly-Bilder enthalten.
+  Chef-Sichtkontrolle des Titelbildschirms im fertigen Paket: "Jetzt passt".
+  SAVE_VERSION 103 (v99 Aschesturz 2.0, v100 Belohnungsladen, v101 angepinnte Rezepte, v102 Narben-Rueckgabe
+  und Nachzahlung, v103 Warteschlangen-Vorlagen).
 
 
 WAS DU NOCH TUN MUSST
 ---------------------
-1. Steamworks -> SteamPipe -> Builds -> Build 26201820 -> Branch "default" -> live setzen.
-2. Steam-Post veroeffentlichen (Englisch):
-   G:\GameDev\design\steam-post-1.4.1.txt
+1. Steamworks -> SteamPipe -> Builds -> Build 26359632 -> Branch "default" -> live setzen.
+2. Steamworks -> Erfolge -> A_HUNDRED_HOURS: Haekchen "Hidden" entfernen und veroeffentlichen
+   (die Patchnotes nennen ihn als sichtbar).
+3. Steam-Post veroeffentlichen, je Sprache Titel + BBCode aus:
+   G:\GameDev\patchnotes\1.4.2\  (01-english.txt ... 07-chinese-simplified.txt)
+4. Danach die Discord-Nachricht posten (Link zum Event einsetzen):
+   G:\GameDev\patchnotes\1.4.2\discord.txt
 
 
 HINWEISE FUER SPIELER (stehen auch im Post)
 -------------------------------------------
-- Wer Jaegerkodex-Raenge oder Turm-Unikate zum alten Preis gekauft hat, bekommt die Differenz beim ersten Laden gutgeschrieben.
-- Schon angenommene Arbeitsauftraege bleiben mit ihrem Lohn erhalten (als Stufe 2).
-- Variantenzellen im Inventar stehen nach dem ersten Laden genau dort, wo sie vorher angezeigt wurden.
+- Alle ausgegebenen Narben kommen zurueck; wer schon Aschestuerze hatte, bekommt beim ersten Laden eine Nachzahlung.
+- New Haven bleibt ab jetzt bei jedem Aschesturz erhalten.
+- Der Knopf-Stil "Holz" heisst jetzt "Standard" (gleiche Einstellung, neuer Look).

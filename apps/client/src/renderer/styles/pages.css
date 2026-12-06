@@ -748,6 +748,11 @@ body.bank-dragging-noselect {
   pointer-events: none;
 }
 
+/* claude:2026-12-06T11:25:44+01:00 — 1.5 Spieler-Test, Chef 06.12.: Erfolgsmeldung war rot (keine eigene Regel). */
+.game-alert.game-alert-success {
+  color: var(--gold, #d8b870);
+}
+
 .game-alert {
   font-family: var(--font-head);
   font-weight: 700;

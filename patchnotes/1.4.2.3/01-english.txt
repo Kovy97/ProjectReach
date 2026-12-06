@@ -1,0 +1,5 @@
+=== TITEL ===
+Grim Reach 1.4.2.3 - Hotfix
+
+=== TEXT (BBCode) ===
+[p]Hunters,[/p][p]two more fixes from your reports:[/p][list][*][p][b]Companion damage:[/b] companions that deal a share of the enemy's HP no longer grow without limit. They now count at most 150× your highest hit as the enemy's HP. Against most enemies nothing changes. In The Paragon Spire and against the toughest raid bosses your own damage now sets the limit, so your gear matters again. Your progress in the tower and everything you earned there stays yours. A bigger companion rework will follow in a later update.[/p][/*][*][p][b]Axes:[/b] axes are weapon and tool in one, so they asked for Attack. As a woodcutting tool, the same level in Woodcutting is now enough: an axe that needs Attack 60 also works with Woodcutting 60. To fight with it you still need Attack.[/p][/*][/list][p][b]Thank you for every report. Keep them coming.[/b][/p]

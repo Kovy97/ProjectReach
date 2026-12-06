@@ -18,6 +18,7 @@ import { stopCombat } from "./combat-stop"; // claude:2026-10-26T00:50:00+02:00 
 import { beginDungeonRun } from "./dungeon";
 import { grantLoot } from "./mail";
 import { nextFloat, nextInt } from "./rng";
+import { beginHardEncounter, hardmodeDropMult } from "./hardmode"; // claude:2026-12-05T09:16:45+01:00 — Hardmode (Update 1.5)
 import { tryCraftSuffix } from "./suffix";
 
 /**
@@ -228,6 +229,9 @@ function enterRaidRoom(state: GameState, content: ContentDB, run: RaidRun): bool
   if (m) {
     state.combat.enemyHp = m.maxHp;
     state.combat.enemyWard = m.wardCapacity ?? 0;
+    // claude:2026-12-05T09:16:45+01:00 — Hardmode: Welle 1 des Raums auf der Raid-skalierten Instanz (Ein-Wellen-Raum = Boss). Normalmodus: kein RNG-Zug.
+    // claude:2026-12-05T12:19:26+01:00 — H6/H7: Raid-eigene Hardmode-Skalierung (HARDMODE_RAID_*), Raum-Boss mit genau einer Eigenschaft.
+    beginHardEncounter(state, m, d.encounters.length === 1 ? "boss" : "normal", undefined, "raid");
   }
   return true;
 }
@@ -252,6 +256,8 @@ export function startRaid(
   if (!def || def.rooms.length === 0) return "unknown";
   if (!raidDifficultyUnlocked(state, content, raidId, difficulty)) return "locked";
   if (raidOccupied(state)) return "busy";
+  // claude:2026-12-05T09:16:45+01:00 — Aschegebunden: solange ein erzwungener Aschesturz aussteht, beginnt kein Kampf (der Tick ruht ohnehin).
+  if (state.prestige?.forced) return "busy";
   const modifier: RaidWeeklyModifierId = nowMs !== undefined ? raidWeeklyModifier(nowMs) : "quiet_halls";
   const useWrit = opts?.useFeeWrit === true; // claude:2026-10-30T22:28:00+01:00
   if (useWrit && raidFeeWritCount(state) < 1) return "no_writ";
@@ -411,7 +417,8 @@ function grantRaidPiece(state: GameState, content: ContentDB, baseId: ItemId, ru
 
 function rollRow(state: GameState, content: ContentDB, row: RaidDef["trashLoot"][number], difficulty: RaidDifficulty, got: { itemId: ItemId; qty: number }[]): void {
   if (!content.items[row.itemId]) return;
-  if (!(nextFloat(state.rng) < row.chance)) return;
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: seltene Zeilen (Grundchance ≤ 5 %) ×1,5, derselbe Draw; Normalmodus ×1.
+  if (!(nextFloat(state.rng) < row.chance * hardmodeDropMult(state, row.chance))) return;
   const [lo, hi] = row.qty[difficulty];
   const qty = nextInt(state.rng, lo, hi);
   if (qty <= 0) return;
@@ -426,7 +433,9 @@ export function onRaidMonsterKilled(state: GameState, content: ContentDB, monste
   if (!f || monster.id === f.room.bossId) return;
   const got: { itemId: ItemId; qty: number }[] = [];
   for (const row of f.def.trashLoot) rollRow(state, content, row, f.run.difficulty, got);
-  if (nextFloat(state.rng) < f.def.trashPieceChance[f.run.difficulty]) {
+  // claude:2026-12-05T09:16:45+01:00 — Hardmode: die seltene Teil-Chance des Trashs (0,4–0,6 %) ×1,5; Normalmodus ×1.
+  const pieceChance = f.def.trashPieceChance[f.run.difficulty];
+  if (nextFloat(state.rng) < pieceChance * hardmodeDropMult(state, pieceChance)) {
     const base = pickTableEntry(state.rng, f.room.table.entries);
     if (base) grantRaidPiece(state, content, base, f.run, f.def, monster.level, got);
   }
